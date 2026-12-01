@@ -146,7 +146,7 @@
     "npm": "11.19.1",
     "scramjet-bdd": "file:bdd",
     "semver": "^7.7.1",
-    "tar": "^7.5.21",
+    "tar": "^8.0.0",
     "toposort": "^2.0.2",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
