@@ -60,7 +60,7 @@ const manifestDeclarationDtoSchema: z.ZodType<ManifestDeclaration, unknown> = z.
  * Throws ZodError issues with paths for malformed DTOs and non-JSON values.
  */
 export function snapshotManifestDeclaration(input: unknown): ManifestDeclaration {
-    return snapshotUsingSchema(input, manifestDeclarationDtoSchema);
+    return ManifestDeclarationSchema.parse(input);
 }
 
 /** Strict declaration schema that returns a detached JSON-safe snapshot. */
