@@ -51,7 +51,7 @@ import { HealthCheck } from "./health-check";
 import { ManagerAuditor } from "./manager-auditor";
 
 import { getS3Router } from "./s3-router";
-import { Client as MinioClient } from "minio";
+import { createManagerObjectClient, ManagerObjectClient } from "./storage-routers/object-client";
 import * as fs from "fs/promises";
 import { homedir } from "os";
 import { ManagerAPIHandler } from "./api/manager-api";
@@ -371,7 +371,7 @@ export class Manager implements IComponent {
         return this._startedPromise;
     }
 
-    s3Client?: MinioClient;
+    s3Client?: ManagerObjectClient;
 
     constructor(_config?: ManagerConfiguration, runtimeOptions: ManagerRuntimeOptions = {}) {
         this._startedPromise = new Promise((res, rej) => {
@@ -425,7 +425,7 @@ export class Manager implements IComponent {
 
         if (this.config.s3 && this.config.s3.endPoint) {
             this.logger.info("Config", this.publicConfig.s3);
-            this.s3Client = new MinioClient({
+            this.s3Client = createManagerObjectClient({
                 region: this.config.s3.region,
                 endPoint: this.config.s3.endPoint,
                 accessKey: this.config.s3.accessKey!,

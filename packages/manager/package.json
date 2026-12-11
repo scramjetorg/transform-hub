@@ -17,6 +17,8 @@
     "savehash": "node ../../scripts/hash-to-file.js ./src/"
   },
   "dependencies": {
+    "@aws-lite/client": "0.24.1",
+    "@aws-lite/s3": "0.2.7",
     "@scramjet/adapter-process": "^2.3.3-devel",
     "@scramjet/api-client": "^2.3.3-devel",
     "@scramjet/api-router": "^2.3.3-devel",
@@ -36,7 +38,6 @@
     "@signicode/verser2-host": "0.9.3",
     "find-package-json": "^1.2.0",
     "http-status-codes": "^2.2.0",
-    "minio": "^8.0.7",
     "rereadable-stream": "^1.4.13",
     "scramjet": "^4.37.0",
     "selfsigned": "^5.5.0",

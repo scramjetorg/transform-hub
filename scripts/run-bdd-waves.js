@@ -64,7 +64,7 @@ const CHUNKS = Object.freeze({
     errors: Object.freeze(["features/e2e/E2E-016-errors.feature"]),
     stream: Object.freeze(["features/e2e/E2E-012-stream-flooding-test.feature"]),
     "cli-prune-diagnostic": Object.freeze(["features/e2e/E2E-010-cli-prune-diagnostic.feature"]),
-    "external-services": Object.freeze(["features/external-services/EXTERNAL-SERVICES-001-minio-docker.feature"]),
+    "external-services": Object.freeze(["features/external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature"]),
     /** Internal harness self-tests — excluded from default run. */
     harness: Object.freeze(["features/_harness/harness-timeout.feature"]),
     "runtime-manifest": Object.freeze(["features/appcontext/RUNTIME-MANIFEST-001.feature"]),
@@ -101,7 +101,7 @@ const DEFAULT_CHUNKS = Object.freeze([
 const EXCLUDED_FEATURES = Object.freeze({
     "features/_harness/harness-timeout.feature": "internal harness self-test; select --chunk=harness explicitly",
     "features/e2e/E2E-010-cli-prune-diagnostic.feature": "isolated CLI prune diagnostic; select --chunk=cli-prune-diagnostic explicitly",
-    "features/external-services/EXTERNAL-SERVICES-001-minio-docker.feature": "the MinIO journey creates its own service but requires the mounted Docker daemon; select --chunk=external-services with the matching opt-in tag"
+    "features/external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature": "the RustFS journey creates its own service but requires the mounted Docker daemon; select --chunk=external-services with the matching opt-in tag"
 });
 
 // Resource-owning paths remain explicit scheduler exclusions. Exclusive

@@ -202,6 +202,7 @@ const RUNNER_OWNED_CONTAINER_ENV = new Set([
     "SCRAMJET_BDD_OWNER",
     "SCRAMJET_BDD_ARTIFACT_ROOT",
     "SCRAMJET_BDD_CONFIG_PATH",
+    "SCRAMJET_BDD_RUNNER_CONTAINER_NAME",
 ]);
 
 const collectEnvForwardArgs = () => {
@@ -271,6 +272,7 @@ dockerRunArgs.push(
     "-e",
     "COREPACK_ENABLE_DOWNLOAD_PROMPT=0"
 );
+dockerRunArgs.push("-e", `SCRAMJET_BDD_RUNNER_CONTAINER_NAME=${containerName}`);
 
 dockerRunArgs.push(
     ...Object.entries(ownershipEnv(ownership))

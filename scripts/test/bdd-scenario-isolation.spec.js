@@ -10,10 +10,20 @@ require("tsx/cjs");
 const {
     assertMtlsAccepted,
     assertMtlsRejected,
-    assertMinioPrerequisite,
+    assertRustfsPrerequisite,
     createScenarioIsolation,
     privateCredentialMode,
+    scenarioContainers,
 } = require("../../bdd/lib/scenario-isolation");
+
+test("Docker diagnostics exclude only the verified current runner", t => {
+    const runner = "a".repeat(64);
+    const other = "b".repeat(64);
+    t.deepEqual(scenarioContainers([runner, other], runner), [other]);
+    t.deepEqual(scenarioContainers([runner], runner), []);
+    t.deepEqual(scenarioContainers([runner, other], undefined), [runner, other]);
+    t.deepEqual(scenarioContainers([runner, other], runner.slice(0, 12)), [runner, other]);
+});
 
 function fakeLifecycle() {
     return {
@@ -45,13 +55,13 @@ function scenarioEnvironment(root) {
     };
 }
 
-function scenarioIsolationHooksWithStubs({ dockerError, minioError } = {}) {
+function scenarioIsolationHooksWithStubs({ dockerError, rustfsError } = {}) {
     const hookRegistrations = [];
     const calls = {
         assertDockerPrerequisite: 0,
-        assertMinioPrerequisite: 0,
+        assertRustfsPrerequisite: 0,
         requireDockerDiagnostics: 0,
-        requireMinioDiagnostics: 0,
+        requireRustfsDiagnostics: 0,
         createVerser2TlsCredentials: 0,
         fixtureSetup: 0,
         fixtureExerciseRoutes: 0,
@@ -91,13 +101,13 @@ function scenarioIsolationHooksWithStubs({ dockerError, minioError } = {}) {
                     calls.assertDockerPrerequisite += 1;
                     if (dockerError) throw dockerError;
                 },
-                assertMinioPrerequisite() {
-                    calls.assertMinioPrerequisite += 1;
-                    if (minioError) throw minioError;
+                assertRustfsPrerequisite() {
+                    calls.assertRustfsPrerequisite += 1;
+                    if (rustfsError) throw rustfsError;
                 },
                 createScenarioIsolation: () => (calls.isolation = {
                     requireDockerDiagnostics: () => { calls.requireDockerDiagnostics += 1; },
-                    requireMinioDiagnostics: () => { calls.requireMinioDiagnostics += 1; },
+                    requireRustfsDiagnostics: () => { calls.requireRustfsDiagnostics += 1; },
                     createVerser2TlsCredentials: () => {
                         calls.createVerser2TlsCredentials += 1;
                         return calls.tlsCredentials;
@@ -266,39 +276,39 @@ test("mTLS assertion helpers distinguish admission from rejection", async t => {
     await t.throwsAsync(assertMtlsRejected(async () => undefined), { message: /Expected mTLS client rejection/ });
 });
 
-test("MinIO prerequisite permits a scenario-owned service without BDD_MINIO_ENDPOINT", async t => {
-    const previousEndpoint = process.env.BDD_MINIO_ENDPOINT;
-    delete process.env.BDD_MINIO_ENDPOINT;
+test("RustFS prerequisite permits a scenario-owned service without BDD_RUSTFS_ENDPOINT", async t => {
+    const previousEndpoint = process.env.BDD_RUSTFS_ENDPOINT;
+    delete process.env.BDD_RUSTFS_ENDPOINT;
     let dockerChecked = 0;
 
     try {
-        await t.notThrowsAsync(assertMinioPrerequisite(async () => { dockerChecked++; }));
+        await t.notThrowsAsync(assertRustfsPrerequisite(async () => { dockerChecked++; }));
     } finally {
-        if (previousEndpoint === undefined) delete process.env.BDD_MINIO_ENDPOINT;
-        else process.env.BDD_MINIO_ENDPOINT = previousEndpoint;
+        if (previousEndpoint === undefined) delete process.env.BDD_RUSTFS_ENDPOINT;
+        else process.env.BDD_RUSTFS_ENDPOINT = previousEndpoint;
     }
 
-    t.is(dockerChecked, 1, "a scenario-owned MinIO needs Docker, not a pre-existing endpoint");
+    t.is(dockerChecked, 1, "a scenario-owned RustFS needs Docker, not a pre-existing endpoint");
 });
 
 test("scenario isolation prerequisite hooks match public and requires tags", t => {
     const { hookRegistrations } = scenarioIsolationHooksWithStubs();
 
     const dockerHook = hookRegistrations.find(([options]) => typeof options === "object" && typeof options.tags === "string" && options.tags.includes("requires-docker-daemon"));
-    const minioHook = hookRegistrations.find(([options]) => typeof options === "object" && typeof options.tags === "string" && options.tags.includes("requires-minio"));
+    const rustfsHook = hookRegistrations.find(([options]) => typeof options === "object" && typeof options.tags === "string" && options.tags.includes("requires-rustfs"));
 
     t.truthy(dockerHook, "expected docker prerequisite Before hook to be registered");
-    t.truthy(minioHook, "expected minio prerequisite Before hook to be registered");
+    t.truthy(rustfsHook, "expected rustfs prerequisite Before hook to be registered");
 
     t.is(hookRegistrations.filter(([options]) => typeof options === "object" && typeof options.tags === "string" && options.tags.includes("requires-docker-daemon")).length, 1, "docker prerequisite should be one hook for both legacy/public tags");
-    t.is(hookRegistrations.filter(([options]) => typeof options === "object" && typeof options.tags === "string" && options.tags.includes("requires-minio")).length, 1, "minio prerequisite should be one hook for both legacy/public tags");
+    t.is(hookRegistrations.filter(([options]) => typeof options === "object" && typeof options.tags === "string" && options.tags.includes("requires-rustfs")).length, 1, "rustfs prerequisite should be one hook for both legacy/public tags");
 
     t.true(dockerHook[0].tags.includes("or"), "docker tag expression should accept both docker tag spellings");
-    t.true(minioHook[0].tags.includes("or"), "minio tag expression should accept both minio tag spellings");
+    t.true(rustfsHook[0].tags.includes("or"), "rustfs tag expression should accept both rustfs tag spellings");
     t.true(dockerHook[0].tags.includes("@requires-docker-daemon"));
     t.true(dockerHook[0].tags.includes("@docker-daemon"));
-    t.true(minioHook[0].tags.includes("@requires-minio"));
-    t.true(minioHook[0].tags.includes("@minio-s3"));
+    t.true(rustfsHook[0].tags.includes("@requires-rustfs"));
+    t.true(rustfsHook[0].tags.includes("@rustfs-s3"));
 });
 
 test("Docker prerequisite callback checks availability before enabling cleanup diagnostics", async t => {
@@ -312,34 +322,34 @@ test("Docker prerequisite callback checks availability before enabling cleanup d
     t.is(calls.requireDockerDiagnostics, 1);
 });
 
-test("MinIO prerequisite callback checks availability before enabling cleanup diagnostics", async t => {
+test("RustFS prerequisite callback checks availability before enabling cleanup diagnostics", async t => {
     const { hookRegistrations, calls } = scenarioIsolationHooksWithStubs();
-    const minioHook = hookRegistrations.find(([options]) => options?.tags?.includes("requires-minio"));
-    const world = { scenarioIsolation: { requireMinioDiagnostics: () => { calls.requireMinioDiagnostics += 1; } } };
+    const rustfsHook = hookRegistrations.find(([options]) => options?.tags?.includes("requires-rustfs"));
+    const world = { scenarioIsolation: { requireRustfsDiagnostics: () => { calls.requireRustfsDiagnostics += 1; } } };
 
-    await minioHook[1].call(world);
+    await rustfsHook[1].call(world);
 
-    t.is(calls.assertMinioPrerequisite, 1);
-    t.is(calls.requireMinioDiagnostics, 1);
+    t.is(calls.assertRustfsPrerequisite, 1);
+    t.is(calls.requireRustfsDiagnostics, 1);
 });
 
 test("prerequisite callbacks propagate availability diagnostics without enabling cleanup tracking", async t => {
     const dockerError = new Error("Docker daemon prerequisite unavailable: mounted socket required");
-    const minioError = new Error("Docker daemon prerequisite unavailable: scenario-owned MinIO requires Docker");
-    const { hookRegistrations, calls } = scenarioIsolationHooksWithStubs({ dockerError, minioError });
+    const rustfsError = new Error("Docker daemon prerequisite unavailable: scenario-owned RustFS requires Docker");
+    const { hookRegistrations, calls } = scenarioIsolationHooksWithStubs({ dockerError, rustfsError });
     const dockerHook = hookRegistrations.find(([options]) => options?.tags?.includes("requires-docker-daemon"));
-    const minioHook = hookRegistrations.find(([options]) => options?.tags?.includes("requires-minio"));
+    const rustfsHook = hookRegistrations.find(([options]) => options?.tags?.includes("requires-rustfs"));
     const world = {
         scenarioIsolation: {
             requireDockerDiagnostics: () => { calls.requireDockerDiagnostics += 1; },
-            requireMinioDiagnostics: () => { calls.requireMinioDiagnostics += 1; }
+            requireRustfsDiagnostics: () => { calls.requireRustfsDiagnostics += 1; }
         }
     };
 
     await t.throwsAsync(() => dockerHook[1].call(world), { is: dockerError });
-    await t.throwsAsync(() => minioHook[1].call(world), { is: minioError });
+    await t.throwsAsync(() => rustfsHook[1].call(world), { is: rustfsError });
     t.is(calls.assertDockerPrerequisite, 1);
-    t.is(calls.assertMinioPrerequisite, 1);
+    t.is(calls.assertRustfsPrerequisite, 1);
     t.is(calls.requireDockerDiagnostics, 0);
-    t.is(calls.requireMinioDiagnostics, 0);
+    t.is(calls.requireRustfsDiagnostics, 0);
 });

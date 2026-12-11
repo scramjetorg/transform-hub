@@ -12,3 +12,4 @@ export * from "./lib/csr-enrollment";
 export * from "./lib/csr-enrollment-cli";
 export * from "./lib/manager-control-ingress";
 export * from "./lib/storage-routers/s3-proxy";
+export * from "./lib/storage-routers/object-client";

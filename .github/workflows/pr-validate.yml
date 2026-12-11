@@ -103,6 +103,10 @@ jobs:
           bun-version: "1"
       - name: Package tests
         run: npm run test:packages:ci
+      - name: Manager RustFS integration
+        env:
+          SCRAMJET_RUSTFS_INTEGRATION: "1"
+        run: npm run test:ava --workspace packages/manager -- test/object-client-rustfs.spec.ts
       - name: Package build
         run: npm run build:packages
 

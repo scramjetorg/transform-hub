@@ -67,7 +67,7 @@ export type ScenarioIsolation = {
     createMtlsControlIngress: (options?: { bindHost?: string }) => Promise<MtlsControlIngress>;
     createVerser2TlsCredentials: () => Verser2TlsCredentials;
     requireDockerDiagnostics: () => void;
-    requireMinioDiagnostics: () => void;
+    requireRustfsDiagnostics: () => void;
     cleanup: () => Promise<void>;
 };
 
@@ -109,6 +109,13 @@ function dockerResult(args: string[]): string | undefined {
     } catch {
         return undefined;
     }
+}
+
+export function scenarioContainers(ids: string[], runnerId: string | undefined): string[] {
+    // The Docker driver supplies its unique container name, not a caller value.
+    // Only exclude the full ID resolved from that exact name.
+    if (!runnerId || !/^[a-f0-9]{64}$/.test(runnerId)) return ids;
+    return ids.filter(id => id !== runnerId);
 }
 
 async function assertDockerAvailable(): Promise<void> {
@@ -294,13 +301,16 @@ export function createScenarioIsolation(lifecycle: ScenarioLifecycle, environmen
         createMtlsControlIngress,
         createVerser2TlsCredentials,
         requireDockerDiagnostics: () => { requireDocker = true; },
-        requireMinioDiagnostics: () => { requireDocker = true; },
+        requireRustfsDiagnostics: () => { requireDocker = true; },
         cleanup: async () => {
             if (cleaned) return;
             cleaned = true;
             const errors: Error[] = [];
-            const containerArgs = ["ps", "-a", "--filter", `label=scramjet.bdd.owner=${ownership.owner}`, "--format", "{{.ID}}"];
-            const beforeContainers = requireDocker ? dockerResult(containerArgs)?.split(/\r?\n/).filter(Boolean) : [];
+            const containerArgs = ["ps", "-a", "--no-trunc", "--filter", `label=scramjet.bdd.owner=${ownership.owner}`, "--format", "{{.ID}}"];
+            const runnerName = environment.SCRAMJET_BDD_RUNNER_CONTAINER_NAME;
+            const runnerId = requireDocker && runnerName ? dockerResult(["inspect", "--format", "{{.Id}}", runnerName])?.trim() : undefined;
+            const containers = () => scenarioContainers(dockerResult(containerArgs)?.split(/\r?\n/).filter(Boolean) || [], runnerId);
+            const beforeContainers = requireDocker ? containers() : [];
             try {
                 await lifecycle.cleanup();
             } catch (error) {
@@ -310,7 +320,7 @@ export function createScenarioIsolation(lifecycle: ScenarioLifecycle, environmen
                 await reservation.release().catch(error => errors.push(error instanceof Error ? error : new Error(String(error))));
             }
             if (requireDocker) {
-                const remaining = dockerResult(containerArgs)?.split(/\r?\n/).filter(Boolean) || [];
+                const remaining = containers();
                 if (remaining.length > 0) {
                     errors.push(new Error(`Docker cleanup diagnostics: ${remaining.length} owner-labeled container(s) remain after scenario cleanup.`));
                 } else if (beforeContainers && beforeContainers.length > 0 && process.env.SCRAMJET_TEST_LOG) {
@@ -338,9 +348,9 @@ export function createScenarioIsolation(lifecycle: ScenarioLifecycle, environmen
     return isolation;
 }
 
-export async function assertMinioPrerequisite(assertDocker: () => void | Promise<void> = assertDockerAvailable): Promise<void> {
-    // @minio-s3 scenarios create, wait for, and remove their own MinIO
-    // container. Requiring an externally provisioned BDD_MINIO_ENDPOINT made
+export async function assertRustfsPrerequisite(assertDocker: () => void | Promise<void> = assertDockerAvailable): Promise<void> {
+    // @rustfs-s3 scenarios create, wait for, and remove their own RustFS
+    // container. Requiring an externally provisioned BDD_RUSTFS_ENDPOINT made
     // these scenarios impossible to run in the supported Docker BDD runner.
     await assertDocker();
 }
