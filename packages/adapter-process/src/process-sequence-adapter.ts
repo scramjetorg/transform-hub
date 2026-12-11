@@ -3,6 +3,7 @@ import { IObjectLogger } from "@scramjet/runtime-types";
 import { ISequenceAdapter, SequenceConfig } from "@scramjet/runtime-types";
 import { STHConfiguration } from "@scramjet/api-types";
 import { Readable } from "stream";
+import { finished } from "stream/promises";
 import fs from "fs/promises";
 import path from "path";
 import { isDefined } from "@scramjet/utility";
@@ -73,19 +74,11 @@ class ProcessSequenceAdapter implements ISequenceAdapter {
 
         await fs.mkdir(sequenceDir, { recursive: true });
 
-        const uncompress = stream.pipe(x({ C: sequenceDir }));
-
         try {
-            // Await tar extraction completion ("close" on the Unpack stream),
-            // not the input stream "end", so the package is fully written
-            // before it is identified.
-            await new Promise((res, rej) => {
-                uncompress.on("close", res);
-                uncompress.on("error", (err) => {
-                    this.logger.error("Unpacking sequence failed", err);
-                    rej(err);
-                });
-            });
+            await x({ cwd: sequenceDir, input: stream.iterator({ destroyOnReturn: false }) });
+            const drained = finished(stream, { writable: false });
+            stream.resume();
+            await drained;
         } catch (e) {
             this.logger.info("Unpacking sequence failed", e);
             await fs.rm(sequenceDir, { recursive: true, force: true });

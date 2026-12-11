@@ -1,5 +1,5 @@
 const tar = require("tar");
-const { createWriteStream, readdirSync } = require("fs");
+const { readdirSync } = require("fs");
 
 class Pack {
     constructor(options) {
@@ -22,19 +22,7 @@ class Pack {
 
     async pack() {
         const outputTar = this.currDir + ".tar.gz";
-        /** @type {import("stream").Writable} */
-        const out =
-            tar.c(
-                {
-                    gzip: true,
-                    cwd: this.rootDistPackPath
-                }, readdirSync(this.rootDistPackPath)
-            ).pipe(createWriteStream(outputTar));
-
-        await new Promise((res, rej) => {
-            out.on("finish", res);
-            out.on("error", rej);
-        });
+        await tar.c({ gzip: true, cwd: this.rootDistPackPath, file: outputTar }, readdirSync(this.rootDistPackPath));
 
         return outputTar;
     }

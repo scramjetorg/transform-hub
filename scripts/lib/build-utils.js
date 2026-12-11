@@ -2,7 +2,7 @@ const { sys, createSolutionBuilderHost, createSolutionBuilder } = require("types
 const { existsSync, readFileSync, statSync } = require("fs");
 const path = require("path");
 const { join, dirname } = require("path");
-const glob = require("glob");
+const { globSync } = require("glob");
 const { exec } = require("child_process");
 
 const { access } = require("fs/promises");
@@ -13,7 +13,7 @@ function getDirectoriesFromGlobs(wd, globs, configName) {
     const matches = globs
         .map((pattern) => {
             try {
-                return glob.sync(pattern, { cwd: wd });
+                return globSync(pattern, { cwd: wd }).sort();
             } catch (e) {
                 e.message = `${e.message} [${pattern}]`;
                 throw e;

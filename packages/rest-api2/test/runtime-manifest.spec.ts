@@ -188,6 +188,16 @@ test("manifest arrays reject digit-only keys that are not actual in-range array 
     t.false(ManifestDeclarationSchema.safeParse({ output: { schema: { enum: values } } }).success);
 });
 
+test("nested manifest validation reports paths relative to its enclosing request", (t) => {
+    const result = ManifestDeclareRequestSchema.safeParse({
+        requestId: "request-1",
+        declaration: { output: { schema: { nested: undefined } } }
+    });
+
+    t.false(result.success);
+    if (!result.success) t.deepEqual(result.error.issues[0].path, ["declaration", "output", "schema", "nested"]);
+});
+
 test("manifest request, receipt, result, instance/collection, and committed audit schemas match shared DTOs", (t) => {
     const declaration: RuntimeManifestDeclaration = {
         rpc: [{ procedure: "check", request: { type: "string" }, response: false }]

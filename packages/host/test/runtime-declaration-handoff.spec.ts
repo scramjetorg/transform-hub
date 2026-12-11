@@ -6,7 +6,7 @@ import { c as createTar } from "tar";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { PassThrough } from "stream";
+import { Readable } from "stream";
 import { Host } from "../src/lib/host";
 import { startHost } from "../src/lib/start-host";
 import { Verser2RunnerTransport } from "../src/lib/runner-transport";
@@ -118,8 +118,8 @@ test.serial("hosted runtime declaration reaches a distinct consumer through HubC
 
         const producerDir = join(__dirname, "fixtures", "runtime-declaration-producer");
         const consumerDir = join(__dirname, "fixtures", "runtime-declaration-consumer");
-        await host.addSequence(producerSequenceId, createTar({ cwd: producerDir }, ["package.json", "index.js"]).pipe(new PassThrough()), false);
-        await host.addSequence(consumerSequenceId, createTar({ cwd: consumerDir }, ["package.json", "index.js"]).pipe(new PassThrough()), false);
+        await host.addSequence(producerSequenceId, Readable.fromWeb(createTar({ cwd: producerDir }, ["package.json", "index.js"]) as unknown as import("stream/web").ReadableStream<Uint8Array>, { objectMode: false }), false);
+        await host.addSequence(consumerSequenceId, Readable.fromWeb(createTar({ cwd: consumerDir }, ["package.json", "index.js"]) as unknown as import("stream/web").ReadableStream<Uint8Array>, { objectMode: false }), false);
 
         const runId = `handoff-${process.pid}-${Date.now()}`;
         const producerStartPromise = host.startSequence(producerSequenceId, {

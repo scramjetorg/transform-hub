@@ -53,14 +53,15 @@ test("build-all limits dist workspace installation to release-boundary packages"
 	t.true(existsSync(join(root, "dist", "verser", "package.json")));
 });
 
-test("build scripts use the repository npm through unversioned npx", (t) => {
+test("build scripts use the repository npm without a versioned npx invocation", (t) => {
 	const buildAllSource = readFileSync(buildAll, "utf8");
 	const prePackSource = readFileSync(prePack, "utf8");
 
-	for (const source of [buildAllSource, prePackSource]) {
-		t.true(source.includes("npx npm install"));
-		t.false(source.includes("npx npm@"));
-	}
+	t.true(buildAllSource.includes('join(__dirname, "..", "node_modules", "npm", "bin", "npm-cli.js")'));
+	t.true(buildAllSource.includes('${JSON.stringify(process.execPath)} ${JSON.stringify(npmCli)} install -q --workspaces --no-audit'));
+	t.true(prePackSource.includes("npx npm install"));
+	t.false(buildAllSource.includes("npx npm@"));
+	t.false(prePackSource.includes("npx npm@"));
 });
 
 test("root build handoffs use the repository npm binary", (t) => {
