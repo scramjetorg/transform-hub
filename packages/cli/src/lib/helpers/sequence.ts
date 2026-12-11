@@ -10,7 +10,8 @@ import { FileBuilder, defer, promiseTimeout } from "@scramjet/utility";
 import { getHostClient, getReadStreamFromFile } from "../common";
 import { displayMessage } from "../output";
 import { c } from "tar";
-import { Writable } from "stream";
+import { Readable, Writable } from "stream";
+import { pipeline } from "stream/promises";
 import { resolve } from "path";
 import { StringStream } from "scramjet";
 import { filter as mmfilter } from "minimatch";
@@ -68,19 +69,17 @@ export const sequencePack = async (directory: string, { output }: { output: Writ
 
     const ignoreLocation = resolve(cwd, ".siignore");
     const filter = await getIgnoreFunction(ignoreLocation);
-    const out = c(
+    const archive = Readable.fromWeb(c(
         {
             gzip: true,
             cwd,
             filter,
         },
         await readdir(directory)
-    ).pipe(output);
-
-    await new Promise((res, rej) => {
-        out.on("finish", res);
-        out.on("error", rej);
-    });
+    ) as unknown as import("stream/web").ReadableStream<Uint8Array>, { objectMode: false });
+    const keepOpen = output === process.stdout;
+    await pipeline(archive, output, { end: !keepOpen });
+    if (keepOpen) await new Promise<void>((res, rej) => output.write(Buffer.alloc(0), err => err ? rej(err) : res()));
 };
 
 export const sequenceSendPackage = async (

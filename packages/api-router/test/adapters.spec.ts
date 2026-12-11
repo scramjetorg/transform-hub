@@ -1,5 +1,6 @@
 import test from "ava";
 import { z } from "zod";
+import { Readable } from "stream";
 
 import { Router, createRouter, registerHttpRoutes, registerVerser2Routes } from "../src";
 
@@ -285,6 +286,8 @@ test("registerHttpRoutes registers stream route kinds when target supports them"
 
 test("registerHttpRoutes exposes raw request and response to stream handlers", async t => {
     const handlers = new Map<string, Function>();
+    const stream = new Readable({ read() {} });
+    let upstreamRequest: unknown;
     const api = {
         get() {},
         op() {},
@@ -299,7 +302,10 @@ test("registerHttpRoutes exposes raw request and response to stream handlers", a
         .route(Router.get("/topics/:name/stream", {
             kind: "upstream",
             schemas: { params: z.object({ name: z.string() }) },
-            handler: ({ params, raw }) => ({ params, rawRequest: raw?.request, rawResponse: raw?.response })
+            handler: ({ params, raw }) => {
+                upstreamRequest = { params, rawRequest: raw?.request, rawResponse: raw?.response };
+                return stream;
+            }
         }))
         .route(Router.post("/topics/:name/stream", {
             kind: "downstream",
@@ -311,7 +317,8 @@ test("registerHttpRoutes exposes raw request and response to stream handlers", a
 
     registerHttpRoutes(api, router);
 
-    t.deepEqual(await handlers.get("upstream:/api/v2/topics/:name/stream")!(req, res), { params: { name: "topic-1" }, rawRequest: req, rawResponse: res });
+    t.is(await handlers.get("upstream:/api/v2/topics/:name/stream")!(req, res), stream);
+    t.deepEqual(upstreamRequest, { params: { name: "topic-1" }, rawRequest: req, rawResponse: res });
     t.deepEqual(await handlers.get("downstream:/api/v2/topics/:name/stream")!(req, res), { params: { name: "topic-1" }, rawRequest: req, rawResponse: res });
 });
 

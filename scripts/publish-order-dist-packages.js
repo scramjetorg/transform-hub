@@ -3,14 +3,14 @@
 
 const { exec: _exec } = require("child_process");
 const { writeFile, readFile } = require("fs/promises");
-const { glob } = require("glob");
+const { globSync } = require("glob");
 const { resolve, dirname } = require("path");
 const { DataStream } = require("scramjet");
 const toposort = require("toposort");
 const { promisify } = require("util");
 const { isIncluded } = require("./lib/release-boundary");
 const cwd = resolve(__dirname, "../dist/");
-const pkgs = glob.sync("./*/package.json", {
+const pkgs = globSync("./*/package.json", {
     cwd,
     ignore: "**/node_modules/**"
 });

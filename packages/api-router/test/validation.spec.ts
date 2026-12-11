@@ -48,3 +48,11 @@ test("validates route responses", t => {
         message: "Invalid route response"
     });
 });
+
+test("retains nested validation issue paths", t => {
+    const error = t.throws(() => validateRouteRequest({ body: z.object({ nested: z.object({ value: z.string() }) }) }, {
+        body: { nested: { value: 42 } } as any
+    }), { instanceOf: RouteValidationError });
+
+    t.deepEqual(error?.issues[0].path, ["nested", "value"]);
+});

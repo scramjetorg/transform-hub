@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { glob } = require("glob");
+const { globSync } = require("glob");
 const { readFileSync, writeFileSync } = require("fs");
 const { resolve } = require("path");
 const options = {};
@@ -27,7 +27,7 @@ const del = options.d || options.delete;
 const pattern = options.pattern || "packages/**/package.json";
 const override = del || options.override || options.o;
 const value = del ? undefined : _value;
-const packages = glob.sync(pattern, {
+const packages = globSync(pattern, {
     cwd,
     ignore: "**/node_modules/**"
 });
