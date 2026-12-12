@@ -127,6 +127,8 @@
     }
   },
   "devDependencies": {
+    "@aws-lite/client": "0.24.1",
+    "@aws-lite/s3": "0.2.7",
     "@ava/typescript": "^7.0.0",
     "@biomejs/biome": "2.5.0",
     "@cucumber/cucumber": "^13.0.0",

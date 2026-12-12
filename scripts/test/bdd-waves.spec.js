@@ -124,7 +124,7 @@ test("default manifest covers every eligible feature and records exclusions expl
     t.deepEqual(excludedPaths.sort(), [
         "features/_harness/harness-timeout.feature",
         "features/e2e/E2E-010-cli-prune-diagnostic.feature",
-        "features/external-services/EXTERNAL-SERVICES-001-minio-docker.feature",
+        "features/external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature",
     ]);
     for (const excludedPath of excludedPaths) {
         t.truthy(runner.EXCLUDED_FEATURES[excludedPath]);
@@ -133,11 +133,11 @@ test("default manifest covers every eligible feature and records exclusions expl
 });
 
 test("external service feature is opt-in with an explicit prerequisite rationale", t => {
-    const feature = "features/external-services/EXTERNAL-SERVICES-001-minio-docker.feature";
+    const feature = "features/external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature";
 
     t.true(runner.CHUNKS["external-services"].includes(feature));
     t.false(runner.DEFAULT_CHUNKS.includes("external-services"));
-    t.regex(runner.EXCLUDED_FEATURES[feature], /MinIO journey creates its own service but requires the mounted Docker daemon/);
+    t.regex(runner.EXCLUDED_FEATURES[feature], /RustFS journey creates its own service but requires the mounted Docker daemon/);
 });
 
 test("resource-owning chunks remain explicitly exclusive", t => {

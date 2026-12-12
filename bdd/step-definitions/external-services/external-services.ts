@@ -4,7 +4,6 @@ import { randomUUID } from "crypto";
 import { rm } from "fs/promises";
 import { Agent, request } from "http";
 import net from "net";
-import { Client as MinioClient } from "minio";
 import Dockerode from "dockerode";
 import { PassThrough, Readable } from "stream";
 import { RouteRecorder } from "../../lib/route-recorder";
@@ -12,17 +11,18 @@ import { publishedModule } from "../../lib/published-modules";
 import { CustomWorld } from "../world";
 
 const { S3Client } = publishedModule<{ S3Client: any }>("@scramjet/host");
-const { S3Proxy } = publishedModule<{ S3Proxy: any }>("@scramjet/manager");
+const { S3Proxy, createManagerObjectClient } = publishedModule<{ S3Proxy: any; createManagerObjectClient: (config: any) => any }>("@scramjet/manager");
 type S3Client = any;
 
-const minioImage = "minio/minio:RELEASE.2025-04-22T22-12-26Z";
+const DEFAULT_RUSTFS_IMAGE = "rustfs/rustfs:1.0.7";
 const dockerSmokeImage = "node:22-alpine";
-const minioAccessKey = "minio-test-access-key";
-const minioSecretKey = "minio-test-secret-key";
+const rustfsAccessKey = "rustfs-test-access-key";
+const rustfsSecretKey = "rustfs-test-secret-key";
 
-type ScenarioMinio = {
+type ScenarioRustfs = {
     bucket: string;
-    client: MinioClient;
+    client: ReturnType<typeof createManagerObjectClient>;
+    sdk: any;
     containerId: string;
     endpoint: string;
     accessKeyId: string;
@@ -64,16 +64,16 @@ function tarEntry(name: string, content: string): Buffer {
 
 function sequenceArchive(): Buffer {
     return Buffer.concat([
-        tarEntry("package.json", JSON.stringify({ name: "minio-s3-proxy-sequence", version: "1.0.0", main: "index.js", engines: { node: "*" } })),
+        tarEntry("package.json", JSON.stringify({ name: "rustfs-s3-proxy-sequence", version: "1.0.0", main: "index.js", engines: { node: "*" } })),
         tarEntry("index.js", "module.exports = async () => {};\n"),
         Buffer.alloc(1024)
     ]);
 }
 
-async function waitForMinio(endpoint: string): Promise<void> {
+async function waitForRustfs(endpoint: string): Promise<void> {
     for (let attempt = 0; attempt < 60; attempt++) {
         const ready = await new Promise<boolean>(resolve => {
-            const health = request(`${endpoint}/minio/health/ready`, response => {
+            const health = request(`${endpoint}/health/ready`, response => {
                 response.resume();
                 resolve(response.statusCode === 200);
             });
@@ -84,7 +84,7 @@ async function waitForMinio(endpoint: string): Promise<void> {
         if (ready) return;
         await new Promise(resolve => setTimeout(resolve, 250));
     }
-    throw new Error(`Scenario-owned MinIO did not become ready at ${endpoint}.`);
+    throw new Error(`Scenario-owned RustFS did not become ready at ${endpoint}.`);
 }
 
 async function pullImage(docker: Dockerode, image: string): Promise<void> {
@@ -106,18 +106,6 @@ function disposeDockerClient(docker: Dockerode): void {
     (docker.modem as unknown as { agent?: Agent }).agent?.destroy();
 }
 
-async function emptyBucket(client: MinioClient, bucket: string): Promise<void> {
-    const names: string[] = [];
-    const objects = client.listObjectsV2(bucket, "", true);
-    await new Promise<void>((resolve, reject) => {
-        objects.on("data", object => { if (object.name) names.push(object.name); });
-        objects.once("error", reject);
-        objects.once("end", resolve);
-    });
-    if (names.length) await client.removeObjects(bucket, names);
-    await client.removeBucket(bucket);
-}
-
 async function bddRunnerContainerId(docker: Dockerode): Promise<string | undefined> {
     const owner = process.env.SCRAMJET_BDD_OWNER;
     if (!owner) return undefined;
@@ -133,26 +121,27 @@ async function availableLoopbackPort(): Promise<number> {
     });
     const address = server.address();
     await new Promise<void>(resolve => server.close(() => resolve()));
-    if (!address || typeof address === "string") throw new Error("Could not allocate a loopback port for scenario-owned MinIO.");
+    if (!address || typeof address === "string") throw new Error("Could not allocate a loopback port for scenario-owned RustFS.");
     return address.port;
 }
 
-async function startScenarioMinio(world: CustomWorld): Promise<ScenarioMinio> {
+async function startScenarioRustfs(world: CustomWorld): Promise<ScenarioRustfs> {
     const docker = new Dockerode();
-    await pullImage(docker, minioImage);
+    const rustfsImage = process.env.SCRAMJET_RUSTFS_TEST_IMAGE || DEFAULT_RUSTFS_IMAGE;
+    await pullImage(docker, rustfsImage);
     const runnerId = await bddRunnerContainerId(docker);
     const port = runnerId ? await availableLoopbackPort() : undefined;
     const container = await docker.createContainer({
-        Image: minioImage,
-        Cmd: ["server", "/data", ...(port ? ["--address", `:${port}`] : [])],
-        Env: [`MINIO_ROOT_USER=${minioAccessKey}`, `MINIO_ROOT_PASSWORD=${minioSecretKey}`],
+        Image: rustfsImage,
+        Cmd: ["/data"],
+        Env: [`RUSTFS_ACCESS_KEY=${rustfsAccessKey}`, `RUSTFS_SECRET_KEY=${rustfsSecretKey}`, "RUSTFS_CONSOLE_ENABLE=false", ...(port ? [`RUSTFS_ADDRESS=0.0.0.0:${port}`] : [])],
         Labels: {
-            "org.scramjet.external-services": "minio-s3",
+            "org.scramjet.external-services": "rustfs-s3",
             "scramjet.bdd.owner": process.env.SCRAMJET_BDD_OWNER || "external-services-adhoc"
         },
         HostConfig: runnerId
-            ? { NetworkMode: `container:${runnerId}` }
-            : { PortBindings: { "9000/tcp": [{ HostIp: "127.0.0.1", HostPort: "" }] } }
+            ? { NetworkMode: `container:${runnerId}`, Tmpfs: { "/data": "rw,uid=10001,gid=10001,mode=1777" } }
+            : { PortBindings: { "9000/tcp": [{ HostIp: "127.0.0.1", HostPort: "" }] }, Tmpfs: { "/data": "rw,uid=10001,gid=10001,mode=1777" } }
     });
     let stopped = false;
     const stop = async () => {
@@ -164,47 +153,42 @@ async function startScenarioMinio(world: CustomWorld): Promise<ScenarioMinio> {
             if (error?.statusCode !== 404) throw error;
         }
     };
-    world.scenarioIsolation?.ownContainer(container.id, "external-services MinIO", stop);
+    world.scenarioIsolation?.ownContainer(container.id, "external-services RustFS", stop);
 
     try {
         await container.start();
         const inspected = await container.inspect();
         const binding = inspected.NetworkSettings.Ports?.["9000/tcp"]?.[0];
-        if (!port && !binding?.HostPort) throw new Error("Scenario-owned MinIO did not receive a host port binding.");
+        if (!port && !binding?.HostPort) throw new Error("Scenario-owned RustFS did not receive a host port binding.");
         const endpoint = port ? `http://127.0.0.1:${port}` : `http://${binding!.HostIp || "127.0.0.1"}:${binding!.HostPort}`;
         try {
-            await waitForMinio(endpoint);
+            await waitForRustfs(endpoint);
         } catch (error) {
             const logs = await container.logs({ follow: false, stderr: true, stdout: true }).catch(() => Buffer.alloc(0));
             const output = Buffer.isBuffer(logs) ? logs.toString("utf8") : await readStream(logs).then(buffer => buffer.toString("utf8"));
             throw new Error(`${(error as Error).message} Container logs: ${output || "unavailable"}`);
         }
-        const agent = new Agent({ keepAlive: false });
-        const client = new MinioClient({
+        const client = createManagerObjectClient({
             endPoint: "127.0.0.1",
             port: port || Number(binding!.HostPort),
             useSSL: false,
-            accessKey: minioAccessKey,
-            secretKey: minioSecretKey,
-            transportAgent: agent
+            accessKey: rustfsAccessKey,
+            secretKey: rustfsSecretKey,
+            region: "us-east-1"
         });
         const bucket = `sth-external-${randomUUID().replace(/-/g, "")}`;
-        await client.makeBucket(bucket, "us-east-1");
+        const factory = require("@aws-lite/client/src/client-factory");
+        const sdk = await factory({ plugins: [require("@aws-lite/s3").default], retries: 0, keepAlive: false, debug: false }, { accessKeyId: rustfsAccessKey, secretAccessKey: rustfsSecretKey }, "us-east-1");
+        await sdk.S3.CreateBucket({ Bucket: bucket, endpoint: `${endpoint}/${bucket}` });
         return {
             bucket,
             client,
+            sdk,
             containerId: container.id,
             endpoint,
-            accessKeyId: minioAccessKey,
-            secretAccessKey: minioSecretKey,
-            stop: async () => {
-                try {
-                    await emptyBucket(client, bucket);
-                } finally {
-                    agent.destroy();
-                    await stop();
-                }
-            }
+            accessKeyId: rustfsAccessKey,
+            secretAccessKey: rustfsSecretKey,
+            stop
         };
     } catch (error) {
         await stop().catch(() => undefined);
@@ -212,21 +196,21 @@ async function startScenarioMinio(world: CustomWorld): Promise<ScenarioMinio> {
     }
 }
 
-Given("a scenario-owned MinIO S3 service is ready", async function(this: CustomWorld) {
-    this.resources.externalMinio = await startScenarioMinio(this);
+Given("a scenario-owned RustFS S3 service is ready", async function(this: CustomWorld) {
+    this.resources.externalRustfs = await startScenarioRustfs(this);
 });
 
 When("the production S3Client streams a stored object", async function(this: CustomWorld) {
-    const minio = this.resources.externalMinio as ScenarioMinio;
+    const rustfs = this.resources.externalRustfs as ScenarioRustfs;
     const filename = `s3-client-${randomUUID()}.txt`;
     const payload = Buffer.from("external-services production S3Client streaming payload");
-    await minio.client.putObject(minio.bucket, filename, payload, payload.length, { "Content-Type": "application/octet-stream" });
+    await rustfs.sdk.S3.PutObject({ Bucket: rustfs.bucket, Key: filename, Body: payload, ContentType: "application/octet-stream", endpoint: rustfs.endpoint });
     const client = new S3Client({
-        host: minio.endpoint,
+        host: rustfs.endpoint,
         region: "us-east-1",
-        bucket: minio.bucket,
-        accessKeyId: minio.accessKeyId,
-        secretAccessKey: minio.secretAccessKey
+        bucket: rustfs.bucket,
+        accessKeyId: rustfs.accessKeyId,
+        secretAccessKey: rustfs.secretAccessKey
     });
     this.resources.s3Client = client;
     this.resources.s3Response = await client.getObject({ filename });
@@ -241,19 +225,19 @@ Then("the streamed S3 object has its original payload and content type", async f
 });
 
 When("the production S3Proxy uploads, retrieves, lists, and deletes a sequence archive", async function(this: CustomWorld) {
-    const minio = this.resources.externalMinio as ScenarioMinio;
-    const storageId = `minio-${randomUUID()}`;
+    const rustfs = this.resources.externalRustfs as ScenarioRustfs;
+    const storageId = `rustfs-${randomUUID()}`;
     const filename = "sequence.tar";
     const archive = sequenceArchive();
     const recorder = new RouteRecorder();
-    new S3Proxy(minio.client, {
+    new S3Proxy(rustfs.client, {
         base: "/api/v1/s3",
         id: storageId,
-        bucket: minio.bucket,
+        bucket: rustfs.bucket,
         bucketLimit: 1024 * 1024,
         router: recorder.asApiRoute()
     });
-    this.resources.minioStorageId = storageId;
+    this.resources.rustfsStorageId = storageId;
 
     const upload = recorder.require("downstream", "/api/v1/s3/:filename?", "put").handler as Function;
     const request = Object.assign(new PassThrough(), { params: { filename }, socket: { bytesRead: archive.length } });
@@ -261,11 +245,11 @@ When("the production S3Proxy uploads, retrieves, lists, and deletes a sequence a
     request.end(archive);
     const uploadResult = await uploadResultPromise;
     assert.equal(uploadResult.opStatus, "Accepted");
-    assert.equal(uploadResult.name, "minio-s3-proxy-sequence");
+    assert.equal(uploadResult.name, "rustfs-s3-proxy-sequence");
 
     const list = recorder.require("get", "/api/v1/s3").handler as Function;
     assert.deepEqual(list({}).map((sequence: { _filename: string }) => sequence._filename), [filename]);
-    const index = JSON.parse((await readStream(await minio.client.getObject(minio.bucket, `${storageId}/index.json`))).toString("utf8"));
+    const index = JSON.parse((await readStream(await rustfs.client.getObject(rustfs.bucket, `${storageId}/index.json`))).toString("utf8"));
     assert.equal(index.sequences[0]._filename, filename);
 
     const download = recorder.require("upstream", "/api/v1/s3/:directory/:filename?").handler as Function;
@@ -274,14 +258,14 @@ When("the production S3Proxy uploads, retrieves, lists, and deletes a sequence a
     const remove = recorder.require("op", "/api/v1/s3/:filename", "delete").handler as Function;
     assert.deepEqual(await remove({ params: { filename } }), { id: filename, opStatus: "Accepted" });
     assert.deepEqual(list({}), []);
-    const updatedIndex = JSON.parse((await readStream(await minio.client.getObject(minio.bucket, `${storageId}/index.json`))).toString("utf8"));
+    const updatedIndex = JSON.parse((await readStream(await rustfs.client.getObject(rustfs.bucket, `${storageId}/index.json`))).toString("utf8"));
     assert.deepEqual(updatedIndex.sequences, []);
-    await assert.rejects(() => minio.client.statObject(minio.bucket, `${storageId}/${filename}`));
+    await assert.rejects(() => rustfs.client.statObject(rustfs.bucket, `${storageId}/${filename}`));
     this.resources.s3ProxyDeleted = true;
 });
 
 Then("the S3 proxy index reflects the deleted stored sequence", function(this: CustomWorld) {
-    assert.ok(this.resources.minioStorageId, "S3 proxy scenario must use a scenario-owned storage index");
+    assert.ok(this.resources.rustfsStorageId, "S3 proxy scenario must use a scenario-owned storage index");
     assert.equal(this.resources.s3ProxyDeleted, true);
 });
 
@@ -328,13 +312,13 @@ After({ tags: "@docker-daemon" }, function(this: CustomWorld) {
     this.resources.dockerClient = undefined;
 });
 
-After({ tags: "@minio-s3" }, async function(this: CustomWorld) {
+After({ tags: "@rustfs-s3" }, async function(this: CustomWorld) {
     (this.resources.s3Client as S3Client | undefined)?.dispose();
-    const storageId = this.resources.minioStorageId as string | undefined;
+    const storageId = this.resources.rustfsStorageId as string | undefined;
     if (storageId) await rm(`/tmp/manager/${storageId}`, { recursive: true, force: true });
-    const minio = this.resources.externalMinio as ScenarioMinio | undefined;
-    if (minio) {
-        await minio.stop();
-        await this.scenarioLifecycle.stop(minio.containerId);
+    const rustfs = this.resources.externalRustfs as ScenarioRustfs | undefined;
+    if (rustfs) {
+        await rustfs.stop();
+        await this.scenarioLifecycle.stop(rustfs.containerId);
     }
 });

@@ -1,5 +1,5 @@
 import { Before } from "@cucumber/cucumber";
-import { assertDockerPrerequisite, assertMinioPrerequisite, createScenarioIsolation } from "../lib/scenario-isolation";
+import { assertDockerPrerequisite, assertRustfsPrerequisite, createScenarioIsolation } from "../lib/scenario-isolation";
 import { CustomWorld } from "../step-definitions/world";
 import { strict as assert } from "assert";
 import { randomBytes, randomUUID } from "crypto";
@@ -34,14 +34,14 @@ Before({ tags: "@warm-runner-verser2-lifecycle" }, async function(this: CustomWo
 });
 
 const dockerPrerequisiteTags = "@requires-docker-daemon or @docker-daemon";
-const minioPrerequisiteTags = "@requires-minio or @minio-s3";
+const rustfsPrerequisiteTags = "@requires-rustfs or @rustfs-s3";
 
 Before({ tags: dockerPrerequisiteTags }, async function(this: CustomWorld) {
     await assertDockerPrerequisite();
     this.scenarioIsolation?.requireDockerDiagnostics();
 });
 
-Before({ tags: minioPrerequisiteTags }, async function(this: CustomWorld) {
-    await assertMinioPrerequisite();
-    this.scenarioIsolation?.requireMinioDiagnostics();
+Before({ tags: rustfsPrerequisiteTags }, async function(this: CustomWorld) {
+    await assertRustfsPrerequisite();
+    this.scenarioIsolation?.requireRustfsDiagnostics();
 });
