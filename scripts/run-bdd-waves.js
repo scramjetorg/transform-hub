@@ -59,7 +59,8 @@ const CHUNKS = Object.freeze({
     ]),
     verser2: Object.freeze([
         "features/verser2/VERSER2-001-isolated-routing.feature",
-        "features/e2e/E2E-020-runner-verser2-transport.feature"
+        "features/e2e/E2E-020-runner-verser2-transport.feature",
+        "features/e2e/E2E-1162-local-forward-error.feature"
     ]),
     errors: Object.freeze(["features/e2e/E2E-016-errors.feature"]),
     stream: Object.freeze(["features/e2e/E2E-012-stream-flooding-test.feature"]),
