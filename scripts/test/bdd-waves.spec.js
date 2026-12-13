@@ -44,6 +44,7 @@ test("verser2 chunk contains the isolated routing and runner transport features"
     t.deepEqual(runner.CHUNKS.verser2, [
         "features/verser2/VERSER2-001-isolated-routing.feature",
         "features/e2e/E2E-020-runner-verser2-transport.feature",
+        "features/e2e/E2E-1162-local-forward-error.feature",
     ]);
 });
 
@@ -51,6 +52,14 @@ test("topic chunks isolate API topic feature paths", t => {
     t.deepEqual(runner.CHUNKS["topics-api"], [
         "features/e2e/E2E-013-topic.feature",
     ]);
+});
+
+test("AppContext RPC feature is scheduled in the default AppContext chunk", t => {
+    const feature = "features/appcontext/APPCONTEXT-003-rpc-add.feature";
+    t.true(runner.DEFAULT_CHUNKS.includes("appcontext"));
+    t.true(runner.CHUNKS.appcontext.includes(feature));
+    t.is(runner.DEFAULT_CHUNKS.flatMap(name => runner.CHUNKS[name]).filter(path => path === feature).length, 1);
+    t.notThrows(() => runner.validateManifest());
 });
 
 test("CLI feature paths use balanced logical coverage chunks", t => {
