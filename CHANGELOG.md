@@ -2,7 +2,19 @@
 
 This is the changelog for Scramjet Transform Hub. It holds only notable commits, others are grouped without commit info.
 
-## [2.3.2] - Current release
+## [2.4.0] - Current release
+
+### Changed
+
+- Manager now uses `aws-lite` for S3-compatible sequence storage and supports RustFS as a storage backend.
+- Updated dependencies and adapted to their newer APIs.
+
+### Fixed
+
+- Return a clear error when a Hub v1 RPC target is unavailable.
+- Handle failures in locally routed response streams without leaving requests hanging.
+
+## [2.3.2]
 
 ### Changed
 
