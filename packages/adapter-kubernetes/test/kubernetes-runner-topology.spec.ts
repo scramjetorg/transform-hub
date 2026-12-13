@@ -14,7 +14,9 @@ test("kubernetes adapter preserves complete runner connection and transport conf
         init() { return undefined; }
         async createPod(metadata: any, spec: any) { pods.push({ metadata, spec }); }
         async waitForPodStatus() { return { status: "Running" }; }
-        async exec() { return undefined; }
+        async exec(_pod: unknown, _container: unknown, _command: unknown, _stdout: unknown, _stderr: unknown, stdin: AsyncIterable<Buffer>) {
+            for await (const _chunk of stdin) { /* consume the archive */ }
+        }
         async isPodsLimitReached() { return false; }
         async deletePod() { return undefined; }
     }

@@ -31,7 +31,7 @@ function secret(file: string): string {
 
 function authorityFromConfig(file: string): CsrEnrollmentAuthority {
     const config = loadConfig<Record<string, any>>({
-        schema: z.record(z.any()),
+        schema: z.record(z.string(), z.any()),
         defaults: getDefaultManagerConfig() as Record<string, unknown>,
         configFilePath: resolve(file)
     }).config;

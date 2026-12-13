@@ -8,7 +8,8 @@ import path, { join } from "path";
 import { KubernetesClientAdapter } from "./kubernetes-client-adapter";
 import { adapterConfigDecoder } from "./kubernetes-config-decoder";
 import { getRunnerEnvEntries, getRunnerTransportEnv } from "@scramjet/adapters-common";
-import { PassThrough } from "stream";
+import { PassThrough, Readable } from "stream";
+import { finished, pipeline } from "stream/promises";
 import { RunnerExitCode } from "@scramjet/symbols";
 import { SequenceAdapterError } from "@scramjet/model";
 import { mkdir, stat, unlink } from "fs/promises";
@@ -248,47 +249,54 @@ class KubernetesInstanceAdapter implements
 
         this.logger.info("Sequence not found, creating compressed stream from sequence dir");
 
-        const compressedProcess = c({ z: true, C: path.join(this.adapterConfig.sequencesRoot, config.id) }, ["."]);
-        const compressedStream = compressedProcess.pipe(new PassThrough());
-        const fileStream = compressedProcess.pipe(new PassThrough());
-
-        compressedProcess.on("error", (e) => compressedStream.emit("error", e));
-        fileStream.pipe(createWriteStream(compressedSequence))
-            .on("error", async (e) => {
-                this.logger.warn("Error creating compressed sequence", e);
-                await unlink(compressedSequence).catch(() => {
-                    this.logger.error("Error deleting compressed sequence", e);
-                });
-            })
-            .on("finish", () => {
-                this.logger.debug("Compressed sequence created");
-            });
-
-        await new Promise((resolve, reject) => {
-            compressedStream.on("error", (e) => {
-                this.logger.error("Error creating compressed sequence", e);
-                reject(e);
-            });
-            compressedStream.on("end", () => {
-                this.logger.debug("Compressed sequence stream ended");
-            });
-
-            const stdErrorStream = new PassThrough();
-
-            stdErrorStream.on("data", (data) => { this.logger.error("POD stderr", data.toString()); });
-
-            this.kubeClient
-                .exec(
-                    runnerName,
-                    runnerName,
-                    ["unpack.sh", "/package"],
-                    process.stdout,
-                    stdErrorStream,
-                    compressedStream,
-                    0
-                )
-                .then(resolve, reject);
-        });
+        const compressedProcess = Readable.fromWeb(c({ z: true, C: path.join(this.adapterConfig.sequencesRoot, config.id) }, ["."]) as unknown as import("stream/web").ReadableStream<Uint8Array>, { objectMode: false });
+        const compressedStream = new PassThrough();
+        const cache = createWriteStream(compressedSequence);
+        let cacheError: Error | undefined;
+        cache.on("error", (error) => { cacheError = error; });
+        const logger = this.logger;
+        const copy = pipeline(compressedProcess, async function* (source) {
+            let cacheComplete = false;
+            try {
+                for await (const chunk of source) {
+                    if (!cacheError) {
+                        await new Promise<void>((resolve) => cache.write(chunk, (error) => {
+                            if (error) cacheError = error;
+                            resolve();
+                        }));
+                    }
+                    yield chunk;
+                }
+                if (!cacheError) {
+                    cache.end();
+                    await finished(cache).catch((error) => { cacheError = error; });
+                }
+                cacheComplete = !cacheError;
+            } finally {
+                if (!cacheComplete) {
+                    cache.destroy();
+                    await finished(cache).catch(() => undefined);
+                    await unlink(compressedSequence).catch(() => undefined);
+                    if (cacheError) logger.warn("Error creating compressed sequence", cacheError);
+                }
+            }
+        }, compressedStream);
+        const consumed = finished(compressedStream, { writable: false });
+        const stdErrorStream = new PassThrough();
+        stdErrorStream.on("data", (data) => { this.logger.error("POD stderr", data.toString()); });
+        try {
+            await Promise.all([
+                copy,
+                consumed,
+                this.kubeClient.exec(runnerName, runnerName, ["unpack.sh", "/package"], process.stdout, stdErrorStream, compressedStream, 0)
+            ]);
+        } catch (error) {
+            compressedProcess.destroy();
+            compressedStream.destroy();
+            cache.destroy();
+            await Promise.allSettled([copy, consumed]);
+            throw error;
+        }
 
         this.logger.debug("Copy command done");
 

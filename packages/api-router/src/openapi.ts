@@ -41,13 +41,13 @@ function zodToJsonSchema(schema: z.ZodTypeAny | undefined): JsonSchema | undefin
         return { type: "boolean" };
     }
     if (schema instanceof z.ZodArray) {
-        return { type: "array", items: zodToJsonSchema(schema.element) || {} };
+        return { type: "array", items: zodToJsonSchema(schema.element as z.ZodTypeAny) || {} };
     }
     if (schema instanceof z.ZodObject) {
         return objectToJsonSchema(schema);
     }
     if (schema instanceof z.ZodOptional) {
-        return zodToJsonSchema(schema.unwrap());
+        return zodToJsonSchema(schema.unwrap() as z.ZodTypeAny);
     }
 
     return {};

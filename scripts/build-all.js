@@ -203,7 +203,8 @@ console.time(BUILD_NAME);
 
             const rootNpmrc = join(opts.root, ".npmrc");
             const npmUserconfig = existsSync(rootNpmrc) ? ` --userconfig ${JSON.stringify(rootNpmrc)}` : "";
-            const cmd = `cd ${JSON.stringify(outDir)} && pwd >&2 && npx npm install -q -ws --no-audit${npmUserconfig}`;
+            const npmCli = join(__dirname, "..", "node_modules", "npm", "bin", "npm-cli.js");
+            const cmd = `cd ${JSON.stringify(outDir)} && pwd >&2 && ${JSON.stringify(process.execPath)} ${JSON.stringify(npmCli)} install -q --workspaces --no-audit${npmUserconfig}`;
 
             await runCommand(cmd, opts.verbose);
         }

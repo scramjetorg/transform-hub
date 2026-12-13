@@ -3,6 +3,7 @@ import { IObjectLogger } from "@scramjet/runtime-types";
 import { ISequenceAdapter, SequenceConfig } from "@scramjet/runtime-types";
 import { STHConfiguration, K8SAdapterConfiguration } from "@scramjet/api-types";
 import { Readable } from "stream";
+import { pipeline } from "stream/promises";
 import { createWriteStream } from "fs";
 import fs, { stat } from "fs/promises";
 import path, { join } from "path";
@@ -97,22 +98,18 @@ class KubernetesSequenceAdapter implements ISequenceAdapter {
 
         await fs.mkdir(sequenceDir);
 
-        const compressedOut = createWriteStream(path.join(this.sequenceWorkdir, `${id}.tar.gz`));
-
-        // @TODO unpack only package.json
-        const uncompressingInput = x({ cwd: sequenceDir });
-
-        stream.pipe(uncompressingInput);
-        stream.pipe(compressedOut);
-
-        await new Promise(res => {
-            uncompressingInput.on("error", (err) => {
-                this.logger.error("Error unpacking sequence", err);
-                compressedOut.close();
-                throw new SequenceAdapterError("PRERUNNER_ERROR", `Error unpacking sequence: ${err.message}`);
-            });
-            uncompressingInput.on("close", res);
-        });
+        const archive = path.join(this.sequenceWorkdir, `${id}.tar.gz`);
+        try {
+            await pipeline(stream, createWriteStream(archive));
+            await x({ cwd: sequenceDir, file: archive });
+        } catch (err) {
+            this.logger.error("Error unpacking sequence", err);
+            await Promise.all([
+                fs.rm(sequenceDir, { recursive: true, force: true }),
+                fs.rm(archive, { force: true })
+            ]);
+            throw new SequenceAdapterError("PRERUNNER_ERROR", `Error unpacking sequence: ${err}`);
+        }
 
         return getRunnerConfigForStoredSequence("kubernetes", this.adapterConfig.sequencesRoot, id);
     }

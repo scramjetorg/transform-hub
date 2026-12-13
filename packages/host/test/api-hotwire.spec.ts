@@ -10,6 +10,7 @@ import { HostAPIV1Handler } from "../src/lib/api/host-api-v1";
 import { InstanceAPI } from "../src/lib/api/instance-api";
 import { RouteRecorder } from "@scramjet/api-server/test/lib/route-recorder";
 import { Router } from "@scramjet/api-router";
+import { CeroError, createForwardController } from "@scramjet/api-server";
 
 const logger = new ObjLogger("api-hotwire-test");
 
@@ -337,6 +338,39 @@ test("HostAPIHandler unit middleware covers instance and rpc forwarding boundari
     await (recorder.require("use", "/api/v1/rpc").handler as Function)({ url: "/api/v1/rpc/test", method: "GET" }, createResponseStub(), () => t.fail());
     t.is(forwardCalls.length, 1);
     t.deepEqual(await (recorder.require("forward", "/api/v1/rpc").strategy as Function)({ url: "/test/path" }), ["http://rpc", "/path"]);
+});
+
+test("v1 RPC forwarding handles absent instances and retains legacy target paths", async t => {
+    const recorder = new RouteRecorder();
+    const host = createHostStub();
+    const paths: string[] = [];
+    let instances: any[] = [];
+    host.instancesStore.getByExposePath = (path: string) => {
+        paths.push(path);
+        return instances;
+    };
+    new HostAPIV1Handler(recorder.asApiExpose(), host, "1.0.0", "build").attach();
+    const strategy = recorder.require("forward", "/api/v1/rpc").strategy!;
+
+    const missing = await t.throwsAsync(async () => strategy({ url: "/missing" } as any, []));
+    t.true(missing instanceof CeroError);
+    t.is((missing as CeroError).type, "ERR_NOT_FOUND");
+    const noUrl = await t.throwsAsync(async () => strategy({} as any, []));
+    t.is((noUrl as CeroError).type, "ERR_NOT_FOUND");
+
+    let delivered: any;
+    await createForwardController("/api/v1/rpc", [], strategy)(
+        { url: "/api/v1/rpc/missing" } as any, {} as any, error => { delivered = error; }
+    );
+    t.true(delivered instanceof CeroError);
+    t.is(delivered.code, 404);
+
+    instances = [{ id: "inst-1", expose: { path: "/test" } }];
+    const noTarget = await t.throwsAsync(async () => strategy({ url: "/test/path" } as any, []));
+    t.is((noTarget as CeroError).type, "ERR_BAD_GATEWAY");
+    instances[0].rpcUrl = "http://rpc";
+    t.deepEqual(await strategy({ url: "/test/path?query=1" } as any, []), ["http://rpc", "/path?query=1"]);
+    t.deepEqual(paths, ["/missing", "/missing", "/test/path", "/test/path?query=1"]);
 });
 
 test("HostAPIHandler unit audit and space middleware do not require servers", async t => {

@@ -36,6 +36,23 @@ test("loads manifests from schema-mode module shapes", t => {
     t.throws(() => loadManifestFromSchemaModule({}), { message: "Schema module does not export a route manifest" });
 });
 
+test("generates nested object, array and optional schemas", t => {
+    const manifest = Router.create().route(Router.post("/items", {
+        schemas: { body: z.object({ name: z.string(), items: z.array(z.object({ active: z.boolean() })), note: z.string().optional() }) }
+    })).collect();
+    const operation = generateOpenApi(manifest).paths["/items"].post as any;
+
+    t.deepEqual(operation.requestBody.content["application/json"].schema, {
+        type: "object",
+        properties: {
+            name: { type: "string" },
+            items: { type: "array", items: { type: "object", properties: { active: { type: "boolean" } }, required: ["active"] } },
+            note: { type: "string" }
+        },
+        required: ["name", "items"]
+    });
+});
+
 test("generates OpenAPI paths for resolver-expanded virtual routes", t => {
     const target = Router.create({ basePath: "/api/v2" }).get("/load", {
         schemas: { response: z.object({ load: z.number() }) }

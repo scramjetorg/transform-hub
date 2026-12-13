@@ -1,5 +1,6 @@
 import { APIRoute, ParsedMessage, StreamConfig } from "@scramjet/api-types";
 import { ServerResponse } from "http";
+import { Readable } from "stream";
 import { ResolverDefinition, ResolverRedirectTarget, ResolverTarget, RouteDefinition, RouteRequest, normalizePath } from "../manifest";
 import { RouterDefinition } from "../router";
 import { executeRoutePipeline } from "../hooks";
@@ -213,7 +214,13 @@ export function registerHttpRoutes(api: HttpRouteTarget, router: RouterDefinitio
 
     for (const { route, entry } of router.collectedRoutes()) {
         if (route.kind === "upstream") {
-            api.upstream?.(entry.fullPath, (req: ParsedMessage, res: ServerResponse) => executeHttpRoute(route, req, res), streamOptions(route));
+            api.upstream?.(entry.fullPath, async (req: ParsedMessage, res: ServerResponse) => {
+                const response = await executeHttpRoute(route, req, res);
+                if (!(response instanceof Readable)) {
+                    throw new TypeError("Upstream route must return a Readable stream");
+                }
+                return response;
+            }, streamOptions(route));
             continue;
         }
 

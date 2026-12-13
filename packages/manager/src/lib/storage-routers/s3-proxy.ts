@@ -5,11 +5,11 @@ import { APIRoute, ParsedMessage } from "@scramjet/api-types";
 import { ISequenceAdapter } from "@scramjet/runtime-types";
 import { STHConfiguration } from "@scramjet/api-types";
 import { ReasonPhrases } from "http-status-codes";
-import { Client as MinioClient } from "minio";
+import { ManagerObjectClient } from "./object-client";
 import { DataStream, StringStream } from "scramjet";
 import { augment } from "@scramjet/adapter-process";
 import { ServerResponse } from "http";
-import { createByteCounterStream, defer, getRequestBytesRead, promiseTimeout } from "@scramjet/utility";
+import { createByteCounterStream, defer, getRequestBytesRead } from "@scramjet/utility";
 
 type SequenceInfo = Awaited<ReturnType<ISequenceAdapter["identify"]>> & {
     _filename: string;
@@ -101,11 +101,19 @@ export class S3Proxy {
         do {
             this.logger.info(`Saving sequences index in ${this.bucket}, folder: ${this.id}...`);
 
+            const controller = new AbortController();
             try {
-                await promiseTimeout(
-                    this.s3Client.putObject(this.bucket, `${this.id}/index.json`, Buffer.from(JSON.stringify(this.index))),
-                    5000
-                );
+                let timeout: ReturnType<typeof setTimeout> | undefined;
+                try {
+                    await Promise.race([
+                        this.s3Client.putObject(this.bucket, `${this.id}/index.json`, Buffer.from(JSON.stringify(this.index)), undefined, undefined, controller.signal),
+                        new Promise<never>((_resolve, reject) => {
+                            timeout = setTimeout(() => { reject(undefined); controller.abort(); }, 5000);
+                        })
+                    ]);
+                } finally {
+                    if (timeout) clearTimeout(timeout);
+                }
 
                 this.logger.info(`Sequences index in bucket ${this.bucket}, folder: ${this.id} updated`);
                 success = true;
@@ -142,7 +150,7 @@ export class S3Proxy {
         await this.saveIndex();
     }
 
-    constructor(private s3Client: MinioClient, config: S3ProxyParams) {
+    constructor(private s3Client: ManagerObjectClient, config: S3ProxyParams) {
         this.id = config.id;
         this.bucket = config.bucket;
         this.base = config.base;
@@ -150,7 +158,6 @@ export class S3Proxy {
         this.router = config.router || getRouter();
 
         this.logger = new ObjLogger(this, { id: this.id });
-        this.logger.info("args", arguments);
 
         const { SequenceAdapterClass: ProcessSequenceAdapter } = augment();
 

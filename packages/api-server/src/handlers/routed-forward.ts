@@ -102,6 +102,7 @@ export async function forwardRoutedRequest({
         ? setTimeout(() => abortController.abort(), requestTimeoutMs)
         : undefined;
     let responseBody: Readable | undefined;
+    let responseFinished = false;
     const throwIfAborted = () => {
         if (abortController.signal.aborted) {
             throw new Error("Routed forward request aborted");
@@ -124,7 +125,7 @@ export async function forwardRoutedRequest({
     };
 
     const abortRequest = () => {
-        if (res.writableEnded || res.writableFinished) {
+        if (responseFinished || res.writableEnded || res.writableFinished) {
             return;
         }
 
@@ -180,10 +181,19 @@ export async function forwardRoutedRequest({
 
         responseBody = response.body;
         responseBody.once("end", cleanup);
-        res.once("finish", cleanup);
+        res.once("finish", () => {
+            responseFinished = true;
+            cleanup();
+        });
         responseBody.once("error", (error) => {
-            if (!res.writableEnded && !res.writableFinished) {
-                res.destroy(error);
+            if (!responseFinished && !res.writableEnded && !res.writableFinished) {
+                const localResponse = res as ServerResponse & { fail?: (error: Error) => void };
+
+                if (typeof localResponse.fail === "function") {
+                    localResponse.fail(error);
+                } else {
+                    res.destroy(error);
+                }
             }
             abortRequest();
         });

@@ -1,19 +1,19 @@
 import { execFile, spawnSync } from "child_process";
-import { Agent, request } from "http";
-import { Client as MinioClient } from "minio";
+import { request } from "http";
+import { createManagerObjectClient, ManagerObjectClient } from "../../packages/manager/src/lib/storage-routers/object-client";
 
-const minioImage = "minio/minio:RELEASE.2025-04-22T22-12-26Z";
-const accessKeyId = "minio-test-access-key";
-const secretAccessKey = "minio-test-secret-key";
+const DEFAULT_RUSTFS_IMAGE = "rustfs/rustfs:1.0.7";
+const accessKeyId = "rustfs-test-access-key";
+const secretAccessKey = "rustfs-test-secret-key";
 
 type DockerResult = {
     stdout: string;
     stderr: string;
 };
 
-export type MinioTestContainer = {
+export type RustfsTestContainer = {
     bucket: string;
-    client: MinioClient;
+    client: ManagerObjectClient;
     endpoint: string;
     accessKeyId: string;
     secretAccessKey: string;
@@ -32,7 +32,7 @@ function dockerUnavailable(output: string): boolean {
 }
 
 /** Returns a skip reason only when Docker itself cannot be used. */
-export function minioDockerSkipReason(): string | undefined {
+export function rustfsDockerSkipReason(): string | undefined {
     const result = spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], { encoding: "utf8" });
     const output = `${result.stdout || ""}${result.stderr || ""}`;
 
@@ -62,12 +62,13 @@ function pause(milliseconds: number): Promise<void> {
 
 function isReady(endpoint: string): Promise<boolean> {
     return new Promise(resolve => {
-        const healthRequest = request(`${endpoint}/minio/health/ready`, response => {
+        const healthRequest = request(`${endpoint}/health/ready`, response => {
             response.resume();
             resolve(response.statusCode === 200);
         });
 
         healthRequest.once("error", () => resolve(false));
+        healthRequest.setTimeout(1000, () => healthRequest.destroy());
         healthRequest.end();
     });
 }
@@ -78,34 +79,20 @@ async function waitForReady(endpoint: string): Promise<void> {
         await pause(250);
     }
 
-    throw new Error(`MinIO did not become ready at ${endpoint}`);
+    throw new Error(`RustFS did not become ready at ${endpoint}`);
 }
 
-async function emptyBucket(client: MinioClient, bucket: string): Promise<void> {
-    const objectNames: string[] = [];
-    const objects = client.listObjectsV2(bucket, "", true);
-
-    await new Promise<void>((resolve, reject) => {
-        objects.on("data", object => {
-            if (object.name) objectNames.push(object.name);
-        });
-        objects.once("error", reject);
-        objects.once("end", resolve);
-    });
-
-    if (objectNames.length) await client.removeObjects(bucket, objectNames);
-    await client.removeBucket(bucket);
-}
-
-export async function startMinioTestContainer(scope: string): Promise<MinioTestContainer> {
+export async function startRustfsTestContainer(scope: string): Promise<RustfsTestContainer> {
     const run = await runDocker([
         "run", "--detach", "--rm",
-        "--label", `org.scramjet.minio-test=${scope}`,
-        "--env", `MINIO_ROOT_USER=${accessKeyId}`,
-        "--env", `MINIO_ROOT_PASSWORD=${secretAccessKey}`,
+        "--label", `org.scramjet.rustfs-test=${scope}`,
+        "--env", `RUSTFS_ACCESS_KEY=${accessKeyId}`,
+        "--env", `RUSTFS_SECRET_KEY=${secretAccessKey}`,
+        "--env", "RUSTFS_CONSOLE_ENABLE=false",
+        "--tmpfs", "/data:rw,uid=10001,gid=10001,mode=1777",
         "--publish", "127.0.0.1::9000",
-        minioImage,
-        "server", "/data"
+        process.env.SCRAMJET_RUSTFS_TEST_IMAGE || DEFAULT_RUSTFS_IMAGE,
+        "/data"
     ]);
     const containerId = run.stdout.trim();
 
@@ -115,22 +102,23 @@ export async function startMinioTestContainer(scope: string): Promise<MinioTestC
 
         const port = portMatch?.[1];
 
-        if (!port) throw new Error(`Could not determine MinIO port: ${portResult.stdout.trim()}`);
+        if (!port) throw new Error(`Could not determine RustFS port: ${portResult.stdout.trim()}`);
 
         const endpoint = `http://127.0.0.1:${port}`;
         await waitForReady(endpoint);
 
-        const bucket = `sth-minio-${process.pid}-${Date.now()}`;
-        const agent = new Agent({ keepAlive: false });
-        const client = new MinioClient({
+        const bucket = `sth-rustfs-${process.pid}-${Date.now()}`;
+        const factory = require("@aws-lite/client/src/client-factory");
+        const sdk = await factory({ plugins: [require("@aws-lite/s3").default], retries: 0, keepAlive: false, debug: false }, { accessKeyId, secretAccessKey }, "us-east-1");
+        await sdk.S3.CreateBucket({ Bucket: bucket, endpoint: `${endpoint}/${bucket}` });
+        const client = createManagerObjectClient({
             endPoint: "127.0.0.1",
             port: Number(port),
             useSSL: false,
             accessKey: accessKeyId,
             secretKey: secretAccessKey,
-            transportAgent: agent
+            region: "us-east-1"
         });
-        await client.makeBucket(bucket, "us-east-1");
 
         return {
             bucket,
@@ -139,23 +127,11 @@ export async function startMinioTestContainer(scope: string): Promise<MinioTestC
             accessKeyId,
             secretAccessKey,
             stop: async () => {
-                let cleanupError: unknown;
-
-                try {
-                    await emptyBucket(client, bucket);
-                } catch (error) {
-                    cleanupError = error;
-                } finally {
-                    agent.destroy();
-                }
-
                 try {
                     await runDocker(["rm", "--force", containerId]);
                 } catch (error) {
                     if (!/No such container/i.test(String(error))) throw error;
                 }
-
-                if (cleanupError) throw cleanupError;
             }
         };
     } catch (error) {

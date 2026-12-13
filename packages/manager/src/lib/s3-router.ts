@@ -1,9 +1,9 @@
-import { Client as MinioClient } from "minio";
+import { ManagerObjectClient } from "./storage-routers/object-client";
 import { S3Proxy } from "./storage-routers/s3-proxy";
 import { DiskProxy } from "./storage-routers/disk-proxy";
 
 export const getS3Router = async (
-    s3Client: MinioClient | undefined,
+    s3Client: ManagerObjectClient | undefined,
     config: {
         base: string,
         id: string,

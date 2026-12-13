@@ -1,6 +1,6 @@
 {
   "name": "@scramjet/rest-api2",
-  "version": "2.3.2",
+  "version": "2.4.0",
   "description": "Scramjet Transform Hub v2 REST API contracts and common client.",
   "main": "./src/index.ts",
   "scripts": {
@@ -13,9 +13,9 @@
   "author": "Scramjet <open-source@scramjet.org>",
   "license": "MIT",
   "dependencies": {
-    "@scramjet/api-router": "^2.3.2",
-    "@scramjet/runtime-types": "^2.3.2",
-    "zod": "^3.24.3"
+    "@scramjet/api-router": "^2.4.0",
+    "@scramjet/runtime-types": "^2.4.0",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@ava/typescript": "^7.0.0",

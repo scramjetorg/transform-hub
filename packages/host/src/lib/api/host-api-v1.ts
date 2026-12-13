@@ -1,8 +1,8 @@
-import { APIExpose, NextCallback, ParsedMessage } from "@scramjet/api-types";
+import { APIExpose, ForwardStrategy, NextCallback, ParsedMessage } from "@scramjet/api-types";
 import { SequenceInfo } from "@scramjet/runtime-types";
 import { STHRestAPI } from "@scramjet/api-types";
 import { OpResponse } from "../types/from-types";
-import { corsMiddleware, DuplexStream, normalizeForwardedHeaders, optionsMiddleware, roundRobinStrategy } from "@scramjet/api-server";
+import { CeroError, corsMiddleware, DuplexStream, normalizeForwardedHeaders, optionsMiddleware, roundRobinStrategy } from "@scramjet/api-server";
 import { RouteDefinition, Router, RouterDefinition, registerHttpRoutes } from "@scramjet/api-router";
 import { ObjLogger } from "@scramjet/obj-logger";
 import { isStartSequenceEndpointPayloadDTO, onRequestDisconnect } from "@scramjet/utility";
@@ -181,15 +181,20 @@ export class HostAPIV1Handler {
      * Forwards RPC to the correct instances
      * @returns {Function} Function that forwards the request to the correct instance.
      */
-    createRPCForwarder() {
+    createRPCForwarder(): ForwardStrategy {
         return async (req: IncomingMessage) => {
-            const [instance] = roundRobinStrategy(req, this.host.instancesStore.getByExposePath(req.url!));
+            if (!req.url) throw new CeroError("ERR_NOT_FOUND");
 
-            const url = req.url!.slice(instance.expose?.path?.length || 0);
+            const [instance] = roundRobinStrategy(req, this.host.instancesStore.getByExposePath(req.url));
+
+            if (!instance) throw new CeroError("ERR_NOT_FOUND");
+            if (!instance.rpcUrl) throw new CeroError("ERR_BAD_GATEWAY");
+
+            const url = req.url.slice(instance.expose?.path?.length || 0);
 
             this.logger.debug("RPC request", req.url, url, instance?.id, instance?.rpcUrl);
 
-            return [instance?.rpcUrl, url] as [string, string];
+            return [instance.rpcUrl, url];
         };
     }
 

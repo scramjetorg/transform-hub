@@ -38,7 +38,7 @@ const CHUNKS = Object.freeze({
     "cli-matrix": Object.freeze(["features/e2e/E2E-010-cli.feature"]),
     "topics-api": Object.freeze(["features/e2e/E2E-013-topic.feature"]),
     python: Object.freeze(["features/e2e/E2E-014-python.feature", "features/e2e/E2E-015-unified.feature"]),
-    appcontext: Object.freeze(["features/appcontext/APPCONTEXT-001-full-sequence.feature", "features/appcontext/APPCONTEXT-002-hosted-runtimes.feature"]),
+    appcontext: Object.freeze(["features/appcontext/APPCONTEXT-001-full-sequence.feature", "features/appcontext/APPCONTEXT-002-hosted-runtimes.feature", "features/appcontext/APPCONTEXT-003-rpc-add.feature"]),
     "node-spawn-core": Object.freeze(["features/e2e/E2E-017a-node-spawn-core.feature"]),
     "node-streaming-stop": Object.freeze(["features/e2e/E2E-017b-node-streaming-stop.feature"]),
     "hub-configuration": Object.freeze(["features/hub/HUB-001-host-config.feature", "features/e2e/E2E-008-host-api.feature"]),
@@ -59,12 +59,13 @@ const CHUNKS = Object.freeze({
     ]),
     verser2: Object.freeze([
         "features/verser2/VERSER2-001-isolated-routing.feature",
-        "features/e2e/E2E-020-runner-verser2-transport.feature"
+        "features/e2e/E2E-020-runner-verser2-transport.feature",
+        "features/e2e/E2E-1162-local-forward-error.feature"
     ]),
     errors: Object.freeze(["features/e2e/E2E-016-errors.feature"]),
     stream: Object.freeze(["features/e2e/E2E-012-stream-flooding-test.feature"]),
     "cli-prune-diagnostic": Object.freeze(["features/e2e/E2E-010-cli-prune-diagnostic.feature"]),
-    "external-services": Object.freeze(["features/external-services/EXTERNAL-SERVICES-001-minio-docker.feature"]),
+    "external-services": Object.freeze(["features/external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature"]),
     /** Internal harness self-tests — excluded from default run. */
     harness: Object.freeze(["features/_harness/harness-timeout.feature"]),
     "runtime-manifest": Object.freeze(["features/appcontext/RUNTIME-MANIFEST-001.feature"]),
@@ -101,7 +102,7 @@ const DEFAULT_CHUNKS = Object.freeze([
 const EXCLUDED_FEATURES = Object.freeze({
     "features/_harness/harness-timeout.feature": "internal harness self-test; select --chunk=harness explicitly",
     "features/e2e/E2E-010-cli-prune-diagnostic.feature": "isolated CLI prune diagnostic; select --chunk=cli-prune-diagnostic explicitly",
-    "features/external-services/EXTERNAL-SERVICES-001-minio-docker.feature": "the MinIO journey creates its own service but requires the mounted Docker daemon; select --chunk=external-services with the matching opt-in tag"
+    "features/external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature": "the RustFS journey creates its own service but requires the mounted Docker daemon; select --chunk=external-services with the matching opt-in tag"
 });
 
 // Resource-owning paths remain explicit scheduler exclusions. Exclusive

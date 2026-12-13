@@ -29,17 +29,15 @@ async function validateArchive(archive, expected) {
     const seen = new Set();
     await tar.t({
         file: archive,
-        onentry: (entry) => {
+        onEntry: async (entry) => {
             const hash = crypto.createHash("sha256");
-            entry.on("data", (chunk) => hash.update(chunk));
-            entry.on("end", () => {
-                if (entry.path === "") return;
-                const digest = hash.digest("hex");
-                if (!expectedByPath.has(entry.path) || expectedByPath.get(entry.path) !== digest) {
-                    throw new Error(`Archive integrity mismatch for ${archive}: ${entry.path}`);
-                }
-                seen.add(entry.path);
-            });
+            for await (const chunk of entry.body) hash.update(chunk);
+            if (entry.path === "") return;
+            const digest = hash.digest("hex");
+            if (!expectedByPath.has(entry.path) || expectedByPath.get(entry.path) !== digest) {
+                throw new Error(`Archive integrity mismatch for ${archive}: ${entry.path}`);
+            }
+            seen.add(entry.path);
         }
     });
     if (seen.size !== expectedByPath.size || [...expectedByPath.keys()].some((entryPath) => !seen.has(entryPath))) {

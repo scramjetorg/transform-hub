@@ -26,10 +26,19 @@ export function createForwardController(
         req.url = req.url.slice(basePath.length);
 
         // Choose target URL using the provided strategy or default to roundRobinStrategy.
-        const [targetUrl, rewriteUrl] = await strategy(req, urls);
+        let targetUrl: string;
+        let rewriteUrl: string;
+
+        try {
+            [targetUrl, rewriteUrl] = await strategy(req, urls);
+        } catch (error) {
+            next(error instanceof Error ? error : new CeroError("ERR_INTERNAL_ERROR"));
+            return;
+        }
 
         if (!targetUrl) {
-            throw new CeroError("ERR_BAD_GATEWAY");
+            next(new CeroError("ERR_BAD_GATEWAY"));
+            return;
         }
         const parsedUrl = new URL(targetUrl);
         const protocol = parsedUrl.protocol === "https:" ? https : http;

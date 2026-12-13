@@ -109,6 +109,21 @@ test("identify extracts the full package before returning the sequence config", 
     t.is(readFileSync(join(sequencesRoot, "seq-1", "lib", "helper.js"), "utf8"), "exports.helper = true;\n");
 });
 
+test("identify drains trailing transport bytes before returning", async t => {
+    const { root, sequencesRoot, packagesRoot } = workspace();
+    t.teardown(() => rmSync(root, { recursive: true, force: true }));
+    const archive = await makeSequenceArchive(packagesRoot);
+    let drained = false;
+    const input = Readable.from((async function* () {
+        yield archive;
+        yield Buffer.alloc(65536);
+        drained = true;
+    })(), { objectMode: false });
+    await createAdapter(sequencesRoot).identify(input, "seq-drain");
+    t.true(drained);
+    t.true(input.readableEnded);
+});
+
 test("identify rejects malformed input and removes the partial sequence directory", async t => {
     const { root, sequencesRoot } = workspace();
     t.teardown(() => rmSync(root, { recursive: true, force: true }));

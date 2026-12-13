@@ -201,6 +201,7 @@ test("Docker runner owns CLI and BDD paths exactly once for normal and tarball r
                     SCRAMJET_BDD_RUN_ID: runId,
                     SCRAMJET_BDD_CHUNK_ID: "chunk-one",
                     SCRAMJET_BDD_FEATURE_PATHS: "features/owned.feature",
+                    SCRAMJET_BDD_RUNNER_CONTAINER_NAME: "hostile-runner-name",
                     BDD_DOCKER_CAPTURE: capture,
                     BDD_TIMEOUT_MS: "0",
                     SCRAMJET_BDD_MEMORY_GUARD: "0",
@@ -224,6 +225,7 @@ test("Docker runner owns CLI and BDD paths exactly once for normal and tarball r
             exactlyOnce("SCRAMJET_BDD_RUN_ID", value => value === runId);
             exactlyOnce("SCRAMJET_BDD_CHUNK_ID", value => value === "chunk-one");
             exactlyOnce("SCRAMJET_BDD_FEATURE_PATHS", value => value === "features/owned.feature");
+            exactlyOnce("SCRAMJET_BDD_RUNNER_CONTAINER_NAME", value => value === args[args.indexOf("--name") + 1] && value !== "hostile-runner-name");
             t.false(args.join(" ").includes(hostileHome));
             t.false(args.join(" ").includes(hostileConfig));
             t.false(args.join(" ").includes(hostileArtifacts));

@@ -1,6 +1,6 @@
 {
   "name": "@scramjet/transform-hub",
-  "version": "2.3.2",
+  "version": "2.4.0",
   "private": true,
   "description": "A development repo for Scramjet Transform Hub, a container supervisor that allows deployment, execution and monitoring of any application based on a simple interface.",
   "main": "index.js",
@@ -127,6 +127,8 @@
     }
   },
   "devDependencies": {
+    "@aws-lite/client": "0.24.1",
+    "@aws-lite/s3": "0.2.7",
     "@ava/typescript": "^7.0.0",
     "@biomejs/biome": "2.5.0",
     "@cucumber/cucumber": "^13.0.0",
@@ -140,13 +142,13 @@
     "c8": "^12.0.0",
     "cloc": "^2.11.0",
     "fs-extra": "^11.4.1",
-    "glob": "^7.2.3",
+    "glob": "^14.0.6",
     "globrex": "^0.1.2",
     "minimist": "^1.2.8",
     "npm": "11.19.1",
     "scramjet-bdd": "file:bdd",
     "semver": "^7.7.1",
-    "tar": "^7.5.21",
+    "tar": "^8.0.2",
     "toposort": "^2.0.2",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"

@@ -23,16 +23,16 @@ const jsonValueDtoSchema: z.ZodType<ManifestJsonValue> = z.lazy(() =>
 const manifestSchemaDtoSchema: z.ZodType<ManifestSchema> = z.union([z.boolean(), z.record(z.string(), jsonValueDtoSchema)]);
 
 /** A JSON Schema document is preserved as author-supplied JSON data, not evaluated. */
-export const ManifestJsonValueSchema: z.ZodType<ManifestJsonValue, z.ZodTypeDef, unknown> = safeSnapshotSchema(jsonValueDtoSchema);
-export const ManifestSchemaSchema: z.ZodType<ManifestSchema, z.ZodTypeDef, unknown> = safeSnapshotSchema(manifestSchemaDtoSchema);
+export const ManifestJsonValueSchema: z.ZodType<ManifestJsonValue, unknown> = safeSnapshotSchema(jsonValueDtoSchema);
+export const ManifestSchemaSchema: z.ZodType<ManifestSchema, unknown> = safeSnapshotSchema(manifestSchemaDtoSchema);
 
-export const ManifestFieldSchema: z.ZodType<ManifestField, z.ZodTypeDef, unknown> = z.object({
+export const ManifestFieldSchema: z.ZodType<ManifestField, unknown> = z.object({
     description: z.string().optional(),
     mediaType: z.string().optional(),
     schema: ManifestSchemaSchema.optional()
 }).strict();
 
-export const ManifestRpcSchema: z.ZodType<ManifestRpc, z.ZodTypeDef, unknown> = z.object({
+export const ManifestRpcSchema: z.ZodType<ManifestRpc, unknown> = z.object({
     procedure: z.string(),
     description: z.string().optional(),
     contractIdentity: z.string().optional(),
@@ -40,7 +40,7 @@ export const ManifestRpcSchema: z.ZodType<ManifestRpc, z.ZodTypeDef, unknown> = 
     response: ManifestSchemaSchema.optional()
 }).strict();
 
-export const ManifestTopicSchema: z.ZodType<ManifestTopic, z.ZodTypeDef, unknown> = z.object({
+export const ManifestTopicSchema: z.ZodType<ManifestTopic, unknown> = z.object({
     name: z.string(),
     direction: z.string(),
     description: z.string().optional(),
@@ -48,7 +48,7 @@ export const ManifestTopicSchema: z.ZodType<ManifestTopic, z.ZodTypeDef, unknown
     schema: ManifestSchemaSchema.optional()
 }).strict();
 
-const manifestDeclarationDtoSchema: z.ZodType<ManifestDeclaration, z.ZodTypeDef, unknown> = z.object({
+const manifestDeclarationDtoSchema: z.ZodType<ManifestDeclaration, unknown> = z.object({
     input: ManifestFieldSchema.optional(),
     output: ManifestFieldSchema.optional(),
     rpc: z.array(ManifestRpcSchema).optional(),
@@ -60,11 +60,11 @@ const manifestDeclarationDtoSchema: z.ZodType<ManifestDeclaration, z.ZodTypeDef,
  * Throws ZodError issues with paths for malformed DTOs and non-JSON values.
  */
 export function snapshotManifestDeclaration(input: unknown): ManifestDeclaration {
-    return snapshotUsingSchema(input, manifestDeclarationDtoSchema);
+    return ManifestDeclarationSchema.parse(input);
 }
 
 /** Strict declaration schema that returns a detached JSON-safe snapshot. */
-export const ManifestDeclarationSchema: z.ZodType<ManifestDeclaration, z.ZodTypeDef, unknown> = safeSnapshotSchema(manifestDeclarationDtoSchema);
+export const ManifestDeclarationSchema: z.ZodType<ManifestDeclaration, unknown> = safeSnapshotSchema(manifestDeclarationDtoSchema);
 
 export const ManifestReceiptSchema: z.ZodType<ManifestReceipt> = z.object({
     instanceId: z.string(),
@@ -78,7 +78,7 @@ export const ManifestSequenceMetadataSchema: z.ZodType<ManifestSequenceMetadata>
     description: z.string().optional()
 }).strict();
 
-export const InstanceManifestResponseSchema: z.ZodType<InstanceManifestResponse, z.ZodTypeDef, unknown> = z.object({
+export const InstanceManifestResponseSchema: z.ZodType<InstanceManifestResponse, unknown> = z.object({
     instanceId: z.string(),
     sequenceId: z.string(),
     revision: z.string().nullable(),
@@ -86,7 +86,7 @@ export const InstanceManifestResponseSchema: z.ZodType<InstanceManifestResponse,
     sequence: ManifestSequenceMetadataSchema
 }).strict();
 
-export const SequenceManifestResponseSchema: z.ZodType<SequenceManifestResponse, z.ZodTypeDef, unknown> = z.object({
+export const SequenceManifestResponseSchema: z.ZodType<SequenceManifestResponse, unknown> = z.object({
     sequenceId: z.string(),
     items: z.array(InstanceManifestResponseSchema)
 }).strict();
@@ -97,7 +97,7 @@ export const ManifestDeclarationErrorSchema: z.ZodType<ManifestDeclarationError>
     path: z.string().optional()
 }).strict();
 
-export const ManifestDeclareRequestSchema: z.ZodType<ManifestDeclareRequest, z.ZodTypeDef, unknown> = z.object({
+export const ManifestDeclareRequestSchema: z.ZodType<ManifestDeclareRequest, unknown> = z.object({
     requestId: z.string(),
     declaration: ManifestDeclarationSchema
 }).strict();
@@ -115,7 +115,7 @@ export const ManifestDeclareResultSchema: z.ZodType<ManifestDeclareResult> = z.u
     }).strict()
 ]);
 
-export const ManifestChangeSchema: z.ZodType<ManifestChange, z.ZodTypeDef, unknown> = z.object({
+export const ManifestChangeSchema: z.ZodType<ManifestChange, unknown> = z.object({
     action: z.union([z.literal("published"), z.literal("updated"), z.literal("removed")]),
     instanceId: z.string(),
     sequenceId: z.string(),
@@ -137,7 +137,7 @@ export function isManifestDeclaration(input: unknown): input is ManifestDeclarat
 
 function copyJsonValue(value: unknown, path: (string | number)[], ancestors: Set<object>): ManifestJsonValue {
     const reject = (message: string): never => {
-        throw new z.ZodError([{ code: z.ZodIssueCode.custom, path, message }]);
+        throw new z.ZodError([{ code: z.ZodIssueCode.custom, path, message, input: undefined }]);
     };
 
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
@@ -199,14 +199,14 @@ function snapshotUsingSchema<T>(input: unknown, schema: z.ZodTypeAny): T {
     return copy as unknown as T;
 }
 
-function safeSnapshotSchema<T>(schema: z.ZodTypeAny): z.ZodType<T, z.ZodTypeDef, unknown> {
+function safeSnapshotSchema<T>(schema: z.ZodTypeAny): z.ZodType<T, unknown> {
     return z.unknown().transform((input, context) => {
         try {
             return snapshotUsingSchema<T>(input, schema);
         } catch (error) {
             if (error instanceof z.ZodError) {
                 for (const issue of error.issues) {
-                    context.addIssue({ ...issue, path: [...context.path, ...issue.path] });
+                    context.addIssue({ ...issue });
                 }
             } else {
                 context.addIssue({ code: z.ZodIssueCode.custom, message: error instanceof Error ? error.message : String(error) });

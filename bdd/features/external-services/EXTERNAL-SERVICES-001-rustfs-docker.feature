@@ -1,9 +1,9 @@
 @external-services
-Feature: External service journeys: scenario-owned MinIO S3 and Docker daemon
+Feature: External service journeys: scenario-owned RustFS S3 and Docker daemon
 
-    @minio-s3
-    Scenario: EXTERNAL-SERVICES TC-001 S3 client and proxy use a scenario-owned MinIO service
-        Given a scenario-owned MinIO S3 service is ready
+    @rustfs-s3
+    Scenario: EXTERNAL-SERVICES TC-001 S3 client and proxy use a scenario-owned RustFS service
+        Given a scenario-owned RustFS S3 service is ready
         When the production S3Client streams a stored object
         Then the streamed S3 object has its original payload and content type
         When the production S3Proxy uploads, retrieves, lists, and deletes a sequence archive

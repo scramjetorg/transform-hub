@@ -661,6 +661,40 @@ test("forwardRoutedRequest destroys response on upstream response-body error", a
     t.is(destroyedWith, error);
 });
 
+test("forwardRoutedRequest fails a local response on upstream body error", async t => {
+    const { transport, requestCalls, responseBody } = fakeTransport();
+    const { req, res } = fakeReqRes();
+    const local = res as ServerResponse & { fail: (error: Error) => void };
+    let failure: Error | undefined;
+
+    local.fail = error => { failure = error; };
+    await forwardRoutedRequest({ transport, domain: "local", req, res, path: "/test" });
+    const error = new Error("upstream failed");
+
+    responseBody.emit("error", error);
+    t.is(failure, error);
+    t.true(requestCalls[0].signal.aborted);
+    t.true(responseBody.destroyed);
+    req.destroy();
+    res.destroy();
+});
+
+test("forwardRoutedRequest does not fail a finished local response", async t => {
+    const { transport, requestCalls, responseBody } = fakeTransport();
+    const { req, res } = fakeReqRes();
+    const local = res as ServerResponse & { fail: (error: Error) => void };
+    let failed = false;
+
+    local.fail = () => { failed = true; };
+    await forwardRoutedRequest({ transport, domain: "local", req, res, path: "/test" });
+    res.emit("finish");
+    responseBody.emit("error", new Error("late error"));
+    t.false(failed);
+    t.false(requestCalls[0].signal.aborted);
+    req.destroy();
+    res.destroy();
+});
+
 test("forwardRoutedRequest handles transport error with 503 response", async t => {
     const transport: RoutedForwardTransport = {
         waitForRoute: async () => {

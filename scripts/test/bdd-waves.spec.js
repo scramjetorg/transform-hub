@@ -44,6 +44,7 @@ test("verser2 chunk contains the isolated routing and runner transport features"
     t.deepEqual(runner.CHUNKS.verser2, [
         "features/verser2/VERSER2-001-isolated-routing.feature",
         "features/e2e/E2E-020-runner-verser2-transport.feature",
+        "features/e2e/E2E-1162-local-forward-error.feature",
     ]);
 });
 
@@ -51,6 +52,14 @@ test("topic chunks isolate API topic feature paths", t => {
     t.deepEqual(runner.CHUNKS["topics-api"], [
         "features/e2e/E2E-013-topic.feature",
     ]);
+});
+
+test("AppContext RPC feature is scheduled in the default AppContext chunk", t => {
+    const feature = "features/appcontext/APPCONTEXT-003-rpc-add.feature";
+    t.true(runner.DEFAULT_CHUNKS.includes("appcontext"));
+    t.true(runner.CHUNKS.appcontext.includes(feature));
+    t.is(runner.DEFAULT_CHUNKS.flatMap(name => runner.CHUNKS[name]).filter(path => path === feature).length, 1);
+    t.notThrows(() => runner.validateManifest());
 });
 
 test("CLI feature paths use balanced logical coverage chunks", t => {
@@ -124,7 +133,7 @@ test("default manifest covers every eligible feature and records exclusions expl
     t.deepEqual(excludedPaths.sort(), [
         "features/_harness/harness-timeout.feature",
         "features/e2e/E2E-010-cli-prune-diagnostic.feature",
-        "features/external-services/EXTERNAL-SERVICES-001-minio-docker.feature",
+        "features/external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature",
     ]);
     for (const excludedPath of excludedPaths) {
         t.truthy(runner.EXCLUDED_FEATURES[excludedPath]);
@@ -133,11 +142,11 @@ test("default manifest covers every eligible feature and records exclusions expl
 });
 
 test("external service feature is opt-in with an explicit prerequisite rationale", t => {
-    const feature = "features/external-services/EXTERNAL-SERVICES-001-minio-docker.feature";
+    const feature = "features/external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature";
 
     t.true(runner.CHUNKS["external-services"].includes(feature));
     t.false(runner.DEFAULT_CHUNKS.includes("external-services"));
-    t.regex(runner.EXCLUDED_FEATURES[feature], /MinIO journey creates its own service but requires the mounted Docker daemon/);
+    t.regex(runner.EXCLUDED_FEATURES[feature], /RustFS journey creates its own service but requires the mounted Docker daemon/);
 });
 
 test("resource-owning chunks remain explicitly exclusive", t => {

@@ -91,20 +91,8 @@ interface ScenarioException {
 }
 
 const SCENARIO_EXCEPTIONS: ScenarioException[] = [
-    // The S3 SDK/MinIO clients initialise Smithy middleware and HTTP agent
-    // state on first use. After explicitly disposing both clients and stopping
-    // the scenario-owned MinIO container, guarded Docker runs retained up to
-    // 4,589,426 bytes above the strict base. This exact-scenario allowance
-    // covers that one-time runtime initialisation only.
     {
-        featureUri: "external-services/EXTERNAL-SERVICES-001-minio-docker.feature",
-        line: 5,
-        scenarioName: "EXTERNAL-SERVICES TC-001 S3 client and proxy use a scenario-owned MinIO service",
-        heapUsedAllowanceBytes: 4_194_304,
-        reason: "Production AWS Smithy and MinIO client initialisation retained 4,589,426 bytes after explicit client disposal and scenario-owned container cleanup; scoped to the exact external-services MinIO migration scenario.",
-    },
-    {
-        featureUri: "external-services/EXTERNAL-SERVICES-001-minio-docker.feature",
+        featureUri: "external-services/EXTERNAL-SERVICES-001-rustfs-docker.feature",
         line: 13,
         scenarioName: "EXTERNAL-SERVICES TC-002 Docker daemon lifecycle works through the production-capable client",
         heapUsedAllowanceBytes: 69_632,

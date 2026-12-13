@@ -3,6 +3,7 @@ import test from "ava";
 import { PassThrough, Readable, Writable } from "stream";
 
 import { createGetterHandler } from "../src/handlers/get";
+import { createForwardController } from "../src/handlers/forward";
 import { createOperationHandler } from "../src/handlers/op";
 import { createStreamHandlers } from "../src/handlers/stream";
 import { CeroError } from "../src/lib/definitions";
@@ -81,6 +82,30 @@ async function run(handler: Handler, req = createRequest(), res = createResponse
 
     return { req, res, result, nextError };
 }
+
+test("forward controller sends strategy failures and missing targets to next", async t => {
+    const typedError = new CeroError("ERR_NOT_FOUND");
+    const strategies = [
+        { strategy: async () => { throw typedError; }, expected: typedError },
+        { strategy: () => { throw "failure"; }, expected: "ERR_INTERNAL_ERROR" },
+        { strategy: () => ["", "/path"] as [string, string], expected: "ERR_BAD_GATEWAY" }
+    ];
+
+    for (const { strategy, expected } of strategies) {
+        const req = createRequest();
+        req.url = "/rpc/path";
+        const result = await run(createForwardController("/rpc", [], strategy), req);
+
+        if (typeof expected === "string") {
+            t.true(result.nextError instanceof CeroError);
+            t.is(result.nextError.type, expected);
+        } else {
+            t.is(result.nextError, expected);
+        }
+        t.is(req.url, "/path");
+        t.is(result.res.statusCode, 0);
+    }
+});
 
 test("get handler serializes resolver results, nulls and opStatus responses", async t => {
     const router = createRouter();

@@ -1,4 +1,6 @@
 import test from "ava";
+import { types } from "node:util";
+import { z } from "zod";
 import type {
     InstanceManifestResponse as RuntimeInstanceManifestResponse,
     ManifestChange as RuntimeManifestChange,
@@ -176,6 +178,17 @@ test("manifest JSON guard rejects values JSON.stringify could omit, coerce, or e
     if (!pathError.success) t.deepEqual(pathError.error.issues[0].path, ["output", "schema", "nested"]);
 });
 
+test("snapshot rejects non-JSON data with a native Zod error and its original issue path", (t) => {
+    const error = t.throws(() => snapshotManifestDeclaration({ input: { schema: { executable: () => {} } } }));
+    t.true(types.isNativeError(error));
+    t.true(error instanceof z.ZodError);
+    if (error instanceof z.ZodError) {
+        t.deepEqual(error.issues[0].path, ["input", "schema", "executable"]);
+        t.is(error.issues[0].code, "custom");
+        t.is(error.issues[0].message, "Expected JSON data; received function");
+    }
+});
+
 test("manifest arrays reject digit-only keys that are not actual in-range array indices", (t) => {
     const values = ["present"];
     Object.defineProperty(values, "4294967295", {
@@ -186,6 +199,16 @@ test("manifest arrays reject digit-only keys that are not actual in-range array 
     });
 
     t.false(ManifestDeclarationSchema.safeParse({ output: { schema: { enum: values } } }).success);
+});
+
+test("nested manifest validation reports paths relative to its enclosing request", (t) => {
+    const result = ManifestDeclareRequestSchema.safeParse({
+        requestId: "request-1",
+        declaration: { output: { schema: { nested: undefined } } }
+    });
+
+    t.false(result.success);
+    if (!result.success) t.deepEqual(result.error.issues[0].path, ["declaration", "output", "schema", "nested"]);
 });
 
 test("manifest request, receipt, result, instance/collection, and committed audit schemas match shared DTOs", (t) => {

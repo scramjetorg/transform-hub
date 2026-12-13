@@ -1,5 +1,5 @@
 const fse = require("fs-extra");
-const glob = require("glob");
+const { glob } = require("glob");
 const path = require("path");
 const { promises: { access }, constants } = require("fs");
 const { chmod, readFile, writeFile } = require("fs/promises");
@@ -78,20 +78,13 @@ class PrePack {
     }
 
     /**
-     * @returns {string[]} found package paths
+     * @returns {Promise<string[]>} found package paths
      */
     async findPackages() {
         const cwd = path.join(this.rootDir, this.packagesDir);
 
-        return new Promise((res, rej) => {
-            glob("!(node_modules)/package.json", { cwd }, (err, packages) => {
-                if (err) {
-                    rej(err);
-                } else {
-                    res(packages.map(found => path.join(cwd, found)));
-                }
-            });
-        });
+        const packages = await glob("!(node_modules)/package.json", { cwd });
+        return packages.map(found => path.join(cwd, found));
     }
 
     async readRootPackage() {
