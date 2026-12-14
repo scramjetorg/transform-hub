@@ -153,6 +153,19 @@
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
   },
+  "overrides": {
+    "c8": {
+      "test-exclude": {
+        "glob": "$glob",
+        "minimatch": "^11.0.13"
+      }
+    },
+    "@npmcli/run-script": {
+      "@npmcli/package-json": {
+        "glob": "$glob"
+      }
+    }
+  },
   "workspaces": {
     "packages": [
       "packages/adapter-docker",
