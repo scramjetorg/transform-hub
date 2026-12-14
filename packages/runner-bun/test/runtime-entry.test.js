@@ -9,7 +9,7 @@ const FIXTURE = resolve(import.meta.dir, "fixtures/direct-marker");
 
 function runRunnerBun(bootPath) {
     return new Promise((resolvePromise, rejectPromise) => {
-        const child = spawn("bun", ["src/bin/runner-bun.ts", bootPath], {
+        const child = spawn(process.execPath, ["src/bin/runner-bun.ts", bootPath], {
             cwd: PKG_DIR,
             stdio: ["ignore", "pipe", "pipe"]
         });

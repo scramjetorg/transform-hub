@@ -34,7 +34,7 @@ Monorepo workspace directory containing all Scramjet Transform Hub packages unde
 | `rest-api2/` | Second-generation typed REST API contracts, fluent route sets, schemas, and client builders. | [View](rest-api2/codemap.md) |
 | `runtime-types/` | Generic low-level runtime-neutral types: BaseAppContext, logger/storage interfaces, error types, function/stream primitives, runner configs. Foundation layer of the typings split. | [View](runtime-types/codemap.md) |
 | `runner/` | Outer runtime launcher for adapter-launched sequences; validates env, selects Bun/Node/Python child runtimes, and runs fetch-disabled AVA under jitless. | [View](runner/codemap.md) |
-| `runner-bun/` | Bun sequence runtime wrapper for boot-config validation and delegated execution. | [View](runner-bun/codemap.md) |
+| `runner-bun/` | Native hosted Bun sequence runtime using the shared bootstrap in-process; requires Bun 1.4.2+. | [View](runner-bun/codemap.md) |
 | `runner-node/` | Node sequence runtime: boot-config parsing, host channel setup, lifecycle, and sequence execution. | [View](runner-node/codemap.md) |
 | `runner-python/` | Python sequence runtime and parity reference for host-channel connection. | [View](runner-python/codemap.md) |
 | `sequence-test/` | Supported sequence testing harness for scoped local fixture/hub-harness/AppContext validation (not full Hub/runner parity replacement). | [View](sequence-test/codemap.md) |

@@ -109,9 +109,18 @@ test("package tests and builds provision the pinned Bun runtime first", (t) => {
     const source = readFileSync(resolve(__dirname, "../../.github/workflows/pr-validate.yml"), "utf8");
     const bun = "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6";
     t.is((source.match(new RegExp(bun, "g")) || []).length, 1);
-    t.true(source.includes('bun-version: "1"'));
+    t.true(source.includes('bun-version: "1.4.2"'));
     t.true(source.indexOf(bun) < source.indexOf("npm run test:packages:ci"));
     t.true(source.indexOf(bun) < source.indexOf("npm run build:packages"));
+});
+
+test("CI and Bun images use the supported minimum runtime", (t) => {
+    const root = resolve(__dirname, "../..");
+    const read = (file) => readFileSync(resolve(root, file), "utf8");
+    t.true(read(".github/workflows/release-candidate.yml").includes('bun-version: "1.4.2"'));
+    t.regex(read("packages/runner-bun/Dockerfile"), /^FROM oven\/bun:1\.4\.2-slim AS target$/m);
+    t.regex(read("docker/Dockerfile.bdd-bun"), /^ARG BUN_VERSION=1\.4\.2$/m);
+    t.true(read("docker/Dockerfile.bdd-bun").includes('bash -s "bun-v${BUN_VERSION}"'));
 });
 
 test("license validation routes by validation target", (t) => {
