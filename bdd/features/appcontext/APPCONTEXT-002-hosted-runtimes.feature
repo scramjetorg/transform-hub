@@ -24,9 +24,9 @@ Feature: Hosted runtime AppContext channels
     And host is still running
 
   @ci-instance-node @requires-bun
-  Scenario: APPCONTEXT-002 TC-002 Hosted Bun delegates through host channels
+  Scenario: APPCONTEXT-002 TC-002 Hosted Bun exposes author identity through host channels
     When find and upload sequence "bun-bdd-appcontext-hosted.tar.gz"
-    And instance started
+    And instance started with arguments "hosted-parity-token"
     And keep instance streams "log"
     Then "stdout" contains "hosted-bun-appcontext"
     And "log" contains "hosted-bun-appcontext-log"
@@ -39,4 +39,5 @@ Feature: Hosted runtime AppContext channels
       """
       {"body":"ping"}
       """
+    When I verify the hosted "bun" author identity through raw RPC
     And host is still running

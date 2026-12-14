@@ -15,7 +15,7 @@ const hostedRuntime = {
 };
 
 describe("Bun AppContext conformance", () => {
-    test("hosted boot propagation preserves spaceTargetDomain for Node delegation", () => {
+    test("hosted boot propagation preserves spaceTargetDomain for the shared runtime", () => {
         const config = validateBootConfig({
             sequencePath: "/tmp/sequence",
             instanceId: "inst",
@@ -27,7 +27,7 @@ describe("Bun AppContext conformance", () => {
         expect(config.verser2Runtime.spaceTargetDomain).toBe("manager.scramjet.internal");
     });
 
-    test("headless Bun execution is rejected; hosted Bun delegates only", async () => {
+    test("headless Bun execution is rejected", async () => {
         // The wrapper must not expose a second author/runtime contract without
         // host transport. Hosted Bun remains the Node-equivalent AppContext path.
         const dir = mkdtempSync(join(tmpdir(), "runner-bun-conformance-"));
@@ -41,7 +41,7 @@ describe("Bun AppContext conformance", () => {
 
         try {
             const result = await new Promise(resolvePromise => {
-                const child = spawn("bun", ["src/bin/runner-bun.ts", bootPath], {
+                const child = spawn(process.execPath, ["src/bin/runner-bun.ts", bootPath], {
                     cwd: resolve(import.meta.dir, ".."),
                     stdio: ["ignore", "ignore", "pipe"],
                 });
