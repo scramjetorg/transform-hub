@@ -142,7 +142,7 @@
     "c8": "^12.0.0",
     "cloc": "^2.11.0",
     "fs-extra": "^11.4.1",
-    "glob": "^14.0.6",
+    "glob": "^15.0.0",
     "globrex": "^0.1.2",
     "minimist": "^1.2.8",
     "npm": "11.19.1",
@@ -152,6 +152,19 @@
     "toposort": "^2.0.2",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "c8": {
+      "test-exclude": {
+        "glob": "$glob",
+        "minimatch": "^11.0.13"
+      }
+    },
+    "@npmcli/run-script": {
+      "@npmcli/package-json": {
+        "glob": "$glob"
+      }
+    }
   },
   "workspaces": {
     "packages": [
