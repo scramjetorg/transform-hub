@@ -14,6 +14,7 @@
   "license": "MIT",
   "dependencies": {
     "@scramjet/runner-node": "^2.4.1-devel",
+    "@scramjet/symbols": "^2.4.1-devel",
     "@signicode/verser2-guest-bun": "0.9.3",
     "tsx": "^4.23.15"
   },
