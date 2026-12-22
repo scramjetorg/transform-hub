@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-Runtime helpers for Bun execution mode: boot-config parsing/validation (including `verser2Runtime` block), and legacy verser2 guest/broker abstractions retained for external package consumer compatibility.
+Runtime helpers for native hosted Bun execution: boot-config and Bun version validation, inherited fd streams, and verser2 guest/broker abstractions retained for external package consumers.
 
 ## Design / Patterns
 
@@ -21,6 +21,6 @@ Runtime helpers for Bun execution mode: boot-config parsing/validation (includin
 
 ## Integration Points
 
-Uses `@scramjet/types` schema fields and aligns with `@scramjet/runner-node` contract for delegated runs (`instancesServerHost/Port`, monitoring/context fields, log level and expose settings). `@signicode/verser2-guest-bun` remains a dependency for the exported verser2 helpers, though the entrypoint no longer imports them directly.
+Uses `@scramjet/types` schema fields and the shared `@scramjet/runner-node` bootstrap in the Bun process (`instancesServerHost/Port`, monitoring/context fields, log level and expose settings). `@signicode/verser2-guest-bun` remains a dependency for the exported verser2 helpers, though the entrypoint no longer imports them directly.
 
 Exported functions (`readBootConfig`, `validateBootConfig`, `validateVerser2RuntimeConfig`) consumed by `bin/runner-bun.ts` and `test/boot-config.test.js`.
