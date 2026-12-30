@@ -1,0 +1,7 @@
+runtimeAdapter: process
+identifyExisting: true
+sequencesRoot: /opt/sequence-store
+startupConfig: /etc/scramjet/startup-config.yaml
+host:
+  hostname: 0.0.0.0
+  port: 8000

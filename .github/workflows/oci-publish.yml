@@ -1,0 +1,67 @@
+name: OCI promotion rehearsal (simulation only)
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        required: true
+        type: string
+      bundle_checksum:
+        required: true
+        type: string
+      candidate_head:
+        required: true
+        type: string
+      candidate_tree:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Must be fixture (simulation only)
+        required: true
+        type: string
+      bundle_checksum:
+        description: Expected candidate bundle checksum (format checked only)
+        required: true
+        type: string
+      candidate_head:
+        description: Expected candidate head SHA (format checked only)
+        required: true
+        type: string
+      candidate_tree:
+        description: Expected candidate tree SHA (format checked only)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    name: OCI / simulation only
+    if: ${{ github.repository == 'scramjetorg/transform-hub' && github.ref == 'refs/heads/main' && github.ref_protected }}
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Validate fixture-only admission before checkout
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          MODE: ${{ inputs.mode }}
+          BUNDLE_CHECKSUM: ${{ inputs.bundle_checksum }}
+          CANDIDATE_HEAD: ${{ inputs.candidate_head }}
+          CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+        run: |
+          set -euo pipefail
+          [[ "$REPOSITORY" == 'scramjetorg/transform-hub' && "$REF" == 'refs/heads/main' && "$REF_PROTECTED" == 'true' ]] || { echo '::error::Protected main in release repository required.'; exit 1; }
+          [[ "$MODE" == fixture ]] || { echo '::error::Only fixture simulation is supported.'; exit 1; }
+          [[ "$BUNDLE_CHECKSUM" =~ ^sha256:[0-9a-f]{64}$ && "$CANDIDATE_HEAD" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_TREE" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::Explicit expected candidate identity required.'; exit 1; }
+          echo 'Simulation only: candidate identity format checked, not verified or used.'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run offline fixture rehearsal
+        run: node scripts/docker-oci-rehearse.js --fixture
