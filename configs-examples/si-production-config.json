@@ -1,12 +1,18 @@
 {
   "configVersion": 1,
-  "apiUrl": "http://127.0.0.1:8000/api/v1",
+  "apiUrl": "http://127.0.0.1:1/api/v1",
   "middlewareApiUrl": "https://api.scramjet.cloud/api/v1",
   "env": "production",
   "scope": "",
-  "token": "<token>",
+  "token": "",
   "log": {
     "debug": false,
     "format": "pretty"
+  },
+  "verser2": {
+    "endpoint": "https://manager.example.com:2443",
+    "brokerId": "si.operator.broker",
+    "ingress": { "level": "space", "expectedId": "cpm-manager", "routeDomain": "manager.cpm-manager.scramjet.internal" },
+    "tls": { "caFile": "/etc/scramjet/server-ca.pem", "certFile": "/etc/scramjet/client.pem", "keyFile": "/etc/scramjet/client-key.pem" }
   }
 }

@@ -58,33 +58,15 @@ npm install --production
 si sequence pack . -o object-filter.tar.gz
 ```
 
-## Foreground Hub terminal
+## Deployment prerequisite
 
-Create the sequence store and leave the Hub running in this terminal:
-
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 --sequences-root "$PWD/sequence-store"
-```
-
-## Readiness terminal
-
-In another terminal, wait until the Hub reports ready:
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 ## Output/consumer terminal
 
 Start the already-uploaded consumer first so its input stream is connected to the live topic. Replace the placeholder with the consumer's uploaded Sequence ID:
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si topic create filtered-local-objects --content-type application/x-ndjson
 si sequence start <consumer-sequence-id> --input-topic filtered-local-objects
 si instance stdout <consumer-instance-id>
@@ -95,7 +77,6 @@ si instance stdout <consumer-instance-id>
 Upload the producer, then start it with the source directory visible to its Runner. `sequence deploy` uploads and starts in one step; use the separate upload/start path when you need to start the consumer first.
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence deploy ./object-filter.tar.gz --config-string '{"sourceDirectory":"/path/visible-to-the-runner/source"}'
 # Or separate upload and start:
 si sequence send ./object-filter.tar.gz

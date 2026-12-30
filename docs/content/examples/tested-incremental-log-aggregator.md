@@ -40,7 +40,7 @@ Each NDJSON input value must be a JSON array of log entries. This implementation
 
 ## Deploy with the Process Adapter
 
-Package and run the deliverable with the canonical [Set up and run an installed Sequence](../sequences/setup-and-run.md) workflow. This example uses a Process Adapter Hub on `127.0.0.1:8000` and stores uploaded archives in `sequence-store/`. Keep the Hub command running in the foreground while you deploy and run the instance.
+Package and run the deliverable with the canonical [Set up and run an installed Sequence](../sequences/setup-and-run.md) workflow. Use an authenticated deployment with a Process Adapter Hub and separate storage for uploaded archives.
 
 ### Package
 
@@ -51,28 +51,13 @@ npm install --production
 si sequence pack . -o incremental-log-aggregator.tar.gz
 ```
 
-### Foreground Hub
+## Deployment prerequisite
 
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 \
-  --sequences-root "$PWD/sequence-store"
-```
-
-### Readiness
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 ### Deploy and start
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence deploy ./incremental-log-aggregator.tar.gz
 ```
 

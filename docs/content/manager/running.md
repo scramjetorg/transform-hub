@@ -56,11 +56,7 @@ The **MultiManager** package (`@scramjet/multi-manager`) coordinates multiple Ma
 
 MultiManager is a control-plane composition layer. HA, failover, persistence, and automatic Hub redirection are not implied by using the package and must not be assumed without deployment-specific verification.
 
-```bash
-npx multi-manager --server-api-port 8200
-```
-
-See the MultiManager package documentation for complete CLI options.
+The Docker image starts an embedded Manager `cpm-manager` and exposes its Verser2 `space` ingress on 2443 with mTLS. Configure its server certificate, client-auth CA and advertised URL before publishing it; see [Docker Compose](docker-compose.md). The Manager REST API and CPM registration URL are private integration surfaces, not Verser2 endpoints. See the MultiManager package documentation for complete CLI options.
 
 ## Next steps
 

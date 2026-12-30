@@ -20,6 +20,8 @@ For existing integrations using the legacy v1 API, see [@scramjet/api-client](..
 
 ## Quick start
 
+This HTTP transport example requires a private HTTP API base URL supplied by the operator; it does not connect to a Verser2 broker. For public CLI access, see [Verser2 profile setup](../../docs-source/cli/verser2-cli.md).
+
 ```typescript
 import {
   RestAPI2Routes,
@@ -33,7 +35,7 @@ const manifest = RestAPI2Routes.root
   .collect({ expandResolvers: true });
 
 const transport = createHttpClientTransport({
-  baseUrl: "http://localhost:8000",
+  baseUrl: process.env.PRIVATE_API_URL!,
   fetch
 });
 
@@ -54,7 +56,7 @@ const instHealth = await inst.health.get();
 
 ## Stability
 
-This package is labeled **experimental** in the curated reference. Its type contracts inform both client and server implementations. The package does not include MCP (Model Context Protocol) features.
+This package is labeled **experimental** in the curated reference. Its type contracts inform both client and server implementations. MCP (Model Context Protocol) is an external integration outside this package's client and server contracts.
 
 ## See also
 
@@ -75,7 +77,7 @@ import { /* ... */ } from "@scramjet/rest-api2";
 
 ## Documentation
 
-See the [package docs](../../dist-docs/reference/typescript/rest-api2/README.md) for full documentation.
+See the [package docs](../../docs/reference/typescript/rest-api2/README.md) for full documentation.
 
 ---
 

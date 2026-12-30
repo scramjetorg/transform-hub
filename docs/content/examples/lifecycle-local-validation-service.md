@@ -19,7 +19,7 @@ For lifecycle details, read [sequence lifecycle and readiness](../sequences/sequ
 - The Scramjet CLI (`si`) and Transform Hub CLI (`sth`) installed and available on your `PATH`
 - A Sequence project that can be built with `npm run build`
 - A file that the Process Adapter runner can read, or a plan to package that file with your Sequence
-- `curl`, `timeout`, and `sh` for the readiness command below
+- `curl` and an operator-provided private HTTP API URL for the RPC example below
 
 This example uses the Process Adapter. You can run the same Sequence with Docker or Kubernetes, but you need to account for their filesystem visibility and startup-timeout settings. Treat `dataFile` as a packaged or explicitly mounted resource, not as an arbitrary host path.
 
@@ -67,29 +67,15 @@ npm install --production
 si sequence pack . -o validation-service.tar.gz
 ```
 
-### Hub terminal
+## Deployment prerequisite
 
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 --sequences-root "$PWD/sequence-store"
-```
-
-### Readiness terminal
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 Point `si` at the running Hub and deploy with the configuration key used by this example. `dataFile` must resolve inside the runner's packaged or explicitly mounted filesystem:
 
 ### Deploy/start terminal
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence deploy ./validation-service.tar.gz --config-string '{"dataFile":"/path/visible-to-the-runner/data.json"}'
 # Or separate upload and start when those operations must be split:
 si sequence send ./validation-service.tar.gz
@@ -101,16 +87,16 @@ si instance log <instance-id>
 
 ### Instance status terminal
 
-Request the sequence route through the supported v2 instance RPC operation. The outer request is always `POST`; its JSON metadata contains the sequence request method, path, and headers:
+This HTTP v2 RPC example requires an operator-provided private HTTP API base URL in `PRIVATE_HUB_URL`; it does not connect to a Verser2 broker. The outer request is always `POST`; its JSON metadata contains the sequence request method, path, and headers:
 
 ```sh
 curl --fail --request POST \
-  "http://127.0.0.1:8000/api/v2/instances/<instance-id>/rpc/status" \
+  "$PRIVATE_HUB_URL/api/v2/instances/<instance-id>/rpc/status" \
   -H 'content-type: application/json' \
   --data '{"method":"GET","path":"/status","headers":{"accept":"application/json"}}'
 ```
 
-With the Process Adapter, the Hub owns the child process lifecycle and stops it when the Hub stops; it does not provide container filesystem or resource isolation. If you deploy through a Manager, connect the Hub to that Manager first and set `apiUrl` to the Manager endpoint. The Manager routes the deployment, while the connected Hub's Process Adapter runs the Runner.
+With the Process Adapter, the Hub owns the child process lifecycle and stops it when the Hub stops; it does not provide container filesystem or resource isolation. If you deploy through a Manager, connect the Hub to that Manager first and select its Verser2 profile. The Manager routes the deployment, while the connected Hub's Process Adapter runs the Runner.
 
 ## Local verification (optional)
 

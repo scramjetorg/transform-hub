@@ -15,7 +15,7 @@ Start with the [health and control guide](../sequences/sequence-control.md).
 
 ## Prerequisites
 
-You need a Node sequence project, Node.js 18 or newer, and a terminal for each of the packaging, Hub, readiness, and control steps below. This example uses the process adapter. Docker and Kubernetes can supervise the same lifecycle, but you need to configure their image, network, and shutdown limits for your deployment.
+You need a Node sequence project, Node.js 18 or newer, and access to a prepared deployment. This example uses the process adapter. Docker and Kubernetes can supervise the same lifecycle, but you need to configure their image, network, and shutdown limits for your deployment.
 
 The `siteUrl` and the remote response are external inputs. You should sanitize operator-visible health details, and configure Hub or Manager authentication, TLS, ingress, and site credentials outside the Sequence.
 
@@ -65,31 +65,15 @@ npm install --production
 si sequence pack . -o site-health.tar.gz
 ```
 
-### Foreground Hub terminal
+## Deployment prerequisite
 
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 --sequences-root "$PWD/sequence-store"
-```
-
-Keep this terminal running. Run the remaining commands in separate terminals.
-
-### Readiness terminal
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 ### Deploy and control terminal
 
 Point the CLI directly at your Hub, deploy the Sequence with its site URL, and inspect its health and logs:
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence deploy ./site-health.tar.gz --config-string '{"siteUrl":"https://example.com/health"}'
 # Or separate upload and start:
 si sequence send ./site-health.tar.gz
@@ -111,10 +95,9 @@ si instance kill <instance-id>
 
 ### Manager-routed control terminal
 
-After you connect the Hub to your Manager with your deployment's Manager configuration, you can point the CLI at the Manager instead of the Hub:
+After connecting the Hub to your Manager, select a Manager `space` profile as described in the [Verser2 CLI guide](../cli/verser2-cli.md):
 
 ```sh
-si config set apiUrl http://manager-host:8200
 si instance info <instance-id>
 si instance stop <instance-id> 10000
 ```

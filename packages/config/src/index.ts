@@ -72,6 +72,8 @@ export interface LoadConfigInput<T> {
 export interface LoadedConfig<T> {
     config: T;
     publicConfig: unknown;
+    /** Parsed file input before defaults and other sources are merged. May contain secrets. */
+    fileConfig: Record<string, unknown>;
 }
 
 class DefaultRuntimeOptionRegistry implements RuntimeOptionRegistry {
@@ -106,11 +108,13 @@ export function parseCliOptions(input: ParseCliOptionsInput): Record<string, unk
 
     input.options.forEach((option) => {
         const keys = [option.name, option.flag, ...(option.aliases || []), ...(option.flagAliases || [])].filter(Boolean) as string[];
-        const key = keys.find((candidate) => parsed.options[normalizeOptionKey(candidate)] !== undefined);
+        const key = keys.map((candidate) => Object.keys(parsed.options).find((parsedKey) =>
+            normalizeOptionKey(parsedKey) === normalizeOptionKey(candidate) && parsed.options[parsedKey] !== undefined
+        )).find(Boolean);
 
         if (!key) return;
 
-        const raw = parsed.options[normalizeOptionKey(key)];
+        const raw = parsed.options[key];
 
         values[option.name] = coerceCliValue(raw, option);
     });
@@ -177,9 +181,10 @@ export function printHelpAndExitIfRequested(argv: readonly string[], descriptor:
 
 export function loadConfig<T>(input: LoadConfigInput<T>): LoadedConfig<T> {
     const descriptors = input.options || [];
+    const fileConfig = input.configFilePath ? (readConfigFile(input.configFilePath) ?? {}) : {};
     const merged = mergeAll([
         input.defaults || {},
-        input.configFilePath ? readConfigFile(input.configFilePath) : {},
+        fileConfig,
         readPackageJsonSection(input.packageJsonPath, input.packageJsonSection),
         envToConfig({ env: input.dotenv || readDotEnvFile(input.dotenvPath), options: descriptors, includeAliases: false }),
         envToConfig({ env: input.env || {}, options: descriptors, includeAliases: true }),
@@ -193,7 +198,8 @@ export function loadConfig<T>(input: LoadConfigInput<T>): LoadedConfig<T> {
 
     return {
         config: parsed,
-        publicConfig: maskConfig(parsed, descriptors)
+        publicConfig: maskConfig(parsed, descriptors),
+        fileConfig
     };
 }
 

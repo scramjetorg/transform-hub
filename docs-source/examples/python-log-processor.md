@@ -10,7 +10,7 @@ Build a Python Sequence that accepts newline-delimited JSON (NDJSON) log records
 
 ## Prerequisites
 
-You need Python 3.9 or later, Node.js and npm to install the published Hub and CLI commands, and `curl` plus `node` for the readiness check. Keep the Sequence project separate from the directory where the Hub stores uploaded archives.
+You need Python 3.9 or later, Node.js and npm to install the published Hub and CLI commands, and access to an authenticated Verser2 deployment. Keep the Sequence project separate from the directory where the Hub stores uploaded archives.
 
 Create `log_processor.py` in your Sequence project:
 
@@ -77,38 +77,17 @@ si sequence pack . -o log-processor.tar.gz
 
 Run the command from the Sequence project directory. The archive must contain `package.json`, `log_processor.py`, and `requirements.txt` when you use dependencies.
 
-## Start the Hub in the foreground
+## Deployment prerequisite
 
-### Foreground Hub terminal
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process \
-  --hostname 127.0.0.1 \
-  --port 8000 \
-  --sequences-root "$PWD/sequence-store"
-```
-
-Leave this terminal running. The Process Adapter runs the Python runner as a child process on this machine, so Python 3.9 or later and any requirements needed at startup must be available to the Hub host.
-
-## Wait for readiness
-
-### Readiness terminal
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Python 3.9 or later and any startup requirements must be available on the Hub host.
 
 ## Deploy and start
 
 ### Deploy/start terminal
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence deploy ./log-processor.tar.gz
 ```
 

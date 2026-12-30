@@ -61,6 +61,8 @@ jobs:
           npm run lint
           npm run typecheck
           npm run check:runtime-invariants
+      - name: Prepare runtime-only Python dependencies
+        run: npm run prepare:release --workspace @scramjet/runner-python
       - name: Build production dist once
         run: FLAT_PACKAGES=true MAKE_PUBLIC=true NO_INSTALL=true node scripts/build-all.js -w release --ts-config tsconfig.build.json
       - name: Create and locally verify release bundle
@@ -70,6 +72,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release-bundle"
           node scripts/release-main.js bundle --packages-dir dist --output-dir "$RUNNER_TEMP/release-bundle" --version "$version" --branch "$GITHUB_HEAD_REF" --head-sha "${{ github.event.pull_request.head.sha }}" --tree-sha "$(git rev-parse '${{ github.event.pull_request.head.sha }}^{tree}')" --source-sha "${{ github.event.pull_request.head.sha }}" --node "$(node --version)" --npm "$(node node_modules/npm/bin/npm-cli.js --version)"
           node scripts/release-main.js verify-bundle --bundle "$RUNNER_TEMP/release-bundle"
+          node packages/runner-python/scripts/assert-pack-artifact.js "$RUNNER_TEMP/release-bundle/tarballs/scramjet-runner-python-$version.tgz"
       - name: Create or replace the draft GitHub release
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}

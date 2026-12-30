@@ -1,0 +1,6 @@
+{
+  "server": { "apiHost": "127.0.0.1" },
+  "manager": "cpm-manager",
+  "s3": { "bucket": "/var/lib/scramjet/sequences" },
+  "verser2": { "host": { "tls": { "mtlsRequired": true } } }
+}

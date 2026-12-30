@@ -61,7 +61,7 @@ Inspection support is evolving, so avoid relying on undocumented package metadat
 
 ## Deploying
 
-Deploy a Sequence to a Hub through the Manager:
+First configure and probe a [Verser2 profile](../cli/verser2-cli.md#profile-configuration). Select the intended connected Hub for Manager-scoped operation, then deploy:
 
 ```bash
 si sequence deploy my-sequence.tar.gz
@@ -73,7 +73,7 @@ Additional deployment options:
 - `--config-file` — provide a startup configuration file
 - `--input-topic` / `--output-topic` — connect to named topics
 
-The Manager routes the deployment to an available Hub and returns the Instance ID.
+The Manager routes the deployment to the selected Hub and returns the Instance ID.
 
 ## Monitoring Instances
 

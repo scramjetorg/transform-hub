@@ -36,11 +36,9 @@ Install the Hub and CLI packages:
 npm install -g @scramjet/sth @scramjet/cli
 ```
 
-Start the Hub (default: adapter detection on port 8000):
+Start a local Hub using the [native mTLS configuration example](https://github.com/scramjetorg/transform-hub/blob/HEAD/docs-source/transform-hub/configuration.md#native-local-hub) and provisioned credentials.
 
-```bash
-scramjet-transform-hub
-```
+Before deploying, configure a direct Hub Verser2 profile using the [CLI setup instructions](https://github.com/scramjetorg/transform-hub/blob/HEAD/docs-source/cli/verser2-cli.md), with `hub` ingress, the reachable Hub endpoint, and an authorized client certificate. For a Manager profile instead, [select a target Hub before deploying](https://github.com/scramjetorg/transform-hub/blob/HEAD/docs-source/sequences/setup-and-run.md#deploystart-terminal) with `si hub list` and `si hub use <id>`.
 
 Package and deploy a sequence from another terminal:
 
@@ -80,6 +78,7 @@ The monorepo contains the following npm packages:
 | [@scramjet/config](https://github.com/scramjetorg/transform-hub/tree/HEAD/packages/config/) | The package provides Zod-backed configuration loading, validation, masking, and CLI option metadata. |
 | [@scramjet/frame-stream](https://github.com/scramjetorg/transform-hub/tree/HEAD/packages/frame-stream/) | Length-prefixed message framing for Node.js streams. |
 | [@scramjet/host](https://github.com/scramjetorg/transform-hub/tree/HEAD/packages/host/) | The package provides the main host subsystem of STH - starts API Servers, creates adapters etc. |
+| [@scramjet/hub-state](https://github.com/scramjetorg/transform-hub/tree/HEAD/packages/hub-state/) | Transport-independent audit-fed Hub inventory state. |
 | [@scramjet/load-check](https://github.com/scramjetorg/transform-hub/tree/HEAD/packages/load-check/) | The package provides health info for STH. |
 | [@scramjet/logger](https://github.com/scramjetorg/transform-hub/tree/HEAD/packages/logger/) | The package provides a simple logger with 100% Console Web API compatible signatures and a streaming output of any choice. |
 | [@scramjet/manager](https://github.com/scramjetorg/transform-hub/tree/HEAD/packages/manager/) | Scramjet Manager |

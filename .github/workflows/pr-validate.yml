@@ -110,6 +110,58 @@ jobs:
       - name: Package build
         run: npm run build:packages
 
+  oci-build:
+    name: CI / OCI build and smoke
+    needs: [validation]
+    if: ${{ needs.validation.result == 'success' }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+      - uses: ./.github/actions/setup-workspace
+        with:
+          cache-mode: restore-only
+      - name: Prepare runtime-only Python dependencies
+        run: npm run prepare:release --workspace @scramjet/runner-python
+      - name: Build candidate packages
+        run: FLAT_PACKAGES=true MAKE_PUBLIC=true NO_INSTALL=true node scripts/build-all.js -w release --ts-config tsconfig.build.json
+      - name: Create and verify disposable release-format bundle
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          head="$(git rev-parse HEAD)"
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          node scripts/release-main.js bundle --packages-dir dist --output-dir "$RUNNER_TEMP/oci-bundle" --version "$version" --branch "release/$version" --head-sha "$head" --tree-sha "$tree" --source-sha "$head" --node "$(node --version)" --npm "$(node node_modules/npm/bin/npm-cli.js --version)"
+          node scripts/release-main.js verify-bundle --bundle "$RUNNER_TEMP/oci-bundle" --expected-version "$version" --expected-branch "release/$version" --expected-candidate-head "$head" --expected-candidate-tree "$tree"
+          node packages/runner-python/scripts/assert-pack-artifact.js "$RUNNER_TEMP/oci-bundle/tarballs/scramjet-runner-python-$version.tgz"
+      - name: Build all candidate outputs locally
+        env:
+          CANDIDATE: ${{ runner.temp }}/oci-bundle
+        run: docker buildx bake -f docker/docker-bake.hcl matrix --load --allow=fs.read="$CANDIDATE"
+      - name: Smoke final images and check exports
+        run: |
+          set -euo pipefail
+          for variant in debian debian-slim alpine; do
+            docker image inspect "scramjet-build-packages:$variant" >/dev/null
+            for app in si multi-manager sth sth-iac; do
+              image="scramjet-$app:$variant"
+              test "$(docker image inspect --format '{{.Config.User}}' "$image")" = '10001:10001'
+              case "$app" in
+                si) expected_ports='' ;;
+                multi-manager) expected_ports='2443/tcp' ;;
+                sth|sth-iac) expected_ports='2444/tcp' ;;
+              esac
+              test "$(docker image inspect --format '{{range $port, $_ := .Config.ExposedPorts}}{{$port}}{{"\n"}}{{end}}' "$image")" = "$expected_ports"
+              docker run --rm "$image" --help
+            done
+          done
+
   bdd-core-node:
     name: CI / core Node BDD
     needs: [validation]

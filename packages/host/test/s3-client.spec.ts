@@ -1,6 +1,8 @@
 import test from "ava";
 import { createServer } from "http";
 import { AddressInfo } from "net";
+import { Readable } from "stream";
+import { createVerserBroker, VerserBrokerRequest } from "@signicode/verser2-guest-node";
 import { S3Client } from "../src/lib/s3-client";
 
 test("S3Client streams object data with response headers through its keep-alive agent", async t => {
@@ -65,4 +67,51 @@ test("S3Client rejects incomplete static credentials", t => {
     }));
 
     t.is(error?.message, "S3 accessKeyId and secretAccessKey must be provided together");
+});
+
+test("S3Client routes its cold request through a Verser Broker agent and refreshes without aborting it", async t => {
+    const broker = createVerserBroker({ hostUrl: "https://unused.invalid", brokerId: "test-broker" });
+    const requests: VerserBrokerRequest[] = [];
+    let releaseFirst!: () => void;
+    let firstReceived!: () => void;
+    const firstStarted = new Promise<void>(resolve => { firstReceived = resolve; });
+    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+    broker.getRoutes = () => [{ domain: "manager.guest.invalid", targetId: "manager-guest" }];
+    broker.request = async request => {
+        requests.push(request);
+        if (requests.length === 1) {
+            firstReceived();
+            await firstGate;
+        }
+        return { requestId: "test-request", statusCode: 200, headers: { "content-length": "7" }, body: Readable.from(["archive"]) };
+    };
+    const firstAgent = broker.createAgent();
+    const secondAgent = broker.createAgent();
+    let firstDestroyed = false;
+    let secondDestroyed = false;
+    firstAgent.destroy = () => { firstDestroyed = true; };
+    secondAgent.destroy = () => { secondDestroyed = true; };
+    const client = new S3Client({ host: "http://manager.guest.invalid/api/v1", bucket: "s3" });
+    t.teardown(() => { releaseFirst(); client.dispose(); });
+    client.setAgent(firstAgent);
+    const first = client.getObject({ filename: "first.tar.gz" });
+    await firstStarted;
+    client.setAgent(secondAgent);
+    const second = await client.getObject({ filename: "second.tar.gz" });
+    releaseFirst();
+    const firstResponse = await first;
+    const readBody = async (data: Readable) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of data) chunks.push(Buffer.from(chunk));
+        return Buffer.concat(chunks).toString();
+    };
+    t.is(await readBody(firstResponse.data), "archive");
+    t.is(await readBody(second.data), "archive");
+    t.deepEqual(requests.map(({ targetId, routeDomain, method, path }) => ({ targetId, routeDomain, method, path })), [
+        { targetId: "manager-guest", routeDomain: "manager.guest.invalid", method: "GET", path: "/api/v1/s3/first.tar.gz?x-id=GetObject" },
+        { targetId: "manager-guest", routeDomain: "manager.guest.invalid", method: "GET", path: "/api/v1/s3/second.tar.gz?x-id=GetObject" },
+    ]);
+    client.dispose();
+    t.false(firstDestroyed);
+    t.false(secondDestroyed);
 });

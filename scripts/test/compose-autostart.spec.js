@@ -25,8 +25,12 @@ test("Compose autostart documentation is a complete file-loaded readiness smoke"
     t.is(entry.instanceName, "status-service-prod");
     t.true(entry.required);
     t.true(compose.services.hub.volumes.includes("./sequence-store:/var/lib/scramjet/sequences:ro"));
+    t.regex(compose.services.hub.image, /\$\{STH_IAC_IMAGE:/);
+    t.deepEqual(compose.services.hub.command, ["--config", "/etc/scramjet/sth.yaml"]);
+    t.is(compose.services.hub.ports, undefined);
+    t.true(compose.networks["hub-internal"].internal);
 
-    t.regex(configuration, /until curl[\s\S]*api\/v1\/status[\s\S]*ready === true/);
+    t.regex(configuration, /Poll readiness rather than relying on a fixed sleep/);
     t.false(/\bsleep\s+\d/.test(configuration));
     t.false(/(?:apiKey|password|token|secret)\s*:\s*\S+/i.test(configuration));
 });

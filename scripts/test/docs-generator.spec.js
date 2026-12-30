@@ -266,7 +266,7 @@ test("AppContext guides name the canonical type and intentional runtime limits",
     t.regex(parity, /generic Python REST SDK/);
 });
 
-test("all contract guides have extractable, type-checkable TypeScript and valid Python/Compose snippets", t => {
+test("all contract guides have extractable, type-checkable TypeScript and valid Python snippets", t => {
     const wetPages = [
         "lifecycle-local-validation-service.md", "customer-site-health-control.md", "mcp-bridged-job-status.md",
         "local-object-filter-to-consumer.md", "customer-site-topic-probe-pipeline.md", "tested-incremental-log-aggregator.md",
@@ -293,12 +293,15 @@ test("all contract guides have extractable, type-checkable TypeScript and valid 
     t.regex(mcp[0], /@modelcontextprotocol\/sdk\/server\/mcp\.js/);
     t.regex(mcp[0], /@modelcontextprotocol\/sdk\/server\/stdio\.js/);
     t.regex(mcp[0], /from "zod"/);
+});
+
+test("configuration guide has a valid private IaC Compose snippet", t => {
     const yaml = require("yaml");
     const compose = fenced(readSourceDoc("transform-hub", "configuration.md"), "yaml").find(snippet => snippet.includes("services:"));
     t.truthy(compose);
     t.truthy(yaml.parse(compose));
-    t.regex(compose, /healthcheck:/);
-    t.regex(compose, /127\.0\.0\.1:8000:8000/);
+    t.regex(compose, /\$\{STH_IAC_IMAGE:/);
+    t.notRegex(compose, /\bports:/);
     t.regex(compose, /internal: true/);
 });
 
@@ -348,7 +351,7 @@ test("source-summary and configuration guides describe the canonical safe models
         /Number\.isSafeInteger\(info\.size\)/,
         /throw new Error\("directory entry escaped sourceDirectory"\);/,
         /validates an absolute directory and opens it before registering.*health/,
-        /si config set apiUrl/,
+        /authenticated Verser2 deployment[\s\S]*Verser2 CLI access/,
         /si sequence deploy/,
         /si instance output/,
         /stream compact metadata summaries without uploading/,
@@ -370,8 +373,9 @@ test("every example page documents the complete installed-adapter workflow", t =
     for (const page of pages) {
         const markdown = readSourceDoc("examples", page);
         t.regex(markdown, /\]\(\.\.\/sequences\/setup-and-run\.md\)/, `${page} has setup-and-run`);
-        t.regex(markdown, /sth --runtime-adapter process/, `${page} starts the process adapter`);
-        t.regex(markdown, /curl.*127\.0\.0\.1:8000\/api\/v1\/status/, `${page} checks readiness`);
+        t.regex(markdown, /authenticated Verser2 deployment with a Process Adapter Hub/, `${page} requires an authenticated process adapter deployment`);
+        t.regex(markdown, /Verser2 CLI access/, `${page} configures CLI access`);
+        t.regex(markdown, /Confirm deployment readiness using your operator.s procedure/, `${page} checks readiness`);
         t.regex(markdown, /si sequence pack/, `${page} packs a sequence`);
         t.regex(markdown, /si sequence deploy|si sequence send/, `${page} deploys or sends`);
         t.regex(markdown, /(?:observable\s+)?(?:Live\s+)?[Ss]uccess(?:ful)?(?:\s+\S+){0,5}\s+(?:is|shows|result)/, `${page} checks success`);

@@ -39,4 +39,4 @@ COPY --from=builder /build/dist ./dist
 
 RUN npm install -g ./dist/sth
 
-CMD [ "scramjet-transform-hub" ]
+CMD [ "scramjet-transform-hub", "--hostname=127.0.0.1" ]

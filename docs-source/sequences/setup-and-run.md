@@ -7,8 +7,8 @@ title: Set up and run an installed Sequence
 # Set up and run an installed Sequence
 
 This is the canonical installed/package-projected workflow for a Node.js Sequence. It keeps
-the Sequence project separate from the Hub and uses only the published `sth` and `si` command
-surfaces. The Process Adapter is used for the local example.
+the Sequence project separate from the Hub and uses the published `si` command surface with
+an authenticated deployment. The example uses a Process Adapter Hub.
 
 ## 1. Create the Sequence package
 
@@ -116,58 +116,41 @@ si --version
 These are installed command entrypoints. A repository checkout, workspace build, or repository
 test command is not required to deploy the package artifact.
 
-## 3. Start a minimal local Hub
+## 3. Prepare the deployment
 
 <a id="installed-process-adapter-example-baseline"></a>
 
-Create the local storage directory and start a standalone Hub with the Process Adapter bound to
-loopback:
-
-### Hub terminal
-
-Run the Hub in the foreground and leave this terminal attached to it:
-
-```sh
-mkdir -p sequence-store
-sth \
-  --runtime-adapter process \
-  --hostname 127.0.0.1 \
-  --port 8000 \
-  --sequences-root "$PWD/sequence-store"
-```
-
-The equivalent configuration-file values are `runtimeAdapter: "process"`,
-`host.hostname: "127.0.0.1"`, `host.port: 8000`, and `sequencesRoot` set to the absolute
-`sequence-store` path. The `--sequences-root` directory is where the Process Adapter stores
-uploaded Sequences; it is not the source project directory.
-
-Do not replace readiness with a fixed sleep. The compatibility status route reports the Hub's
-startup contract as `ready: true`:
-
-### Readiness terminal
-
-In a second terminal, wait for the Hub's readiness response:
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and a sequence
+store separate from the source project. Confirm readiness using your operator's procedure
+before deploying. The Process Adapter runs child runners on the Hub host without container
+isolation. Port 8000 is a lower-security HTTP compatibility listener for private local
+development, not public ingress; do not publish it from Docker. For a native local Hub, follow the
+[mTLS configuration and startup example](../transform-hub/configuration.md#native-local-hub).
 
 ## 4. Upload and start
 
-Point `si` at the local Hub (this is also its default target), then deploy the packaged artifact.
+Configure the [Verser2 CLI profile](../cli/verser2-cli.md) for your deployment before deploying.
+Use Manager `https://manager:2443` with `space` ingress (the embedded Manager route is
+`manager.cpm-manager.scramjet.internal`), or direct Hub `https://hub:2444` with `hub` ingress
+and a client certificate. Use reachable hostnames, matching identities, and the deployment's CA
+and credentials. Then deploy the packaged artifact.
 `sequence deploy` uploads and starts; use `sequence send` followed by `sequence start` when the
 two operations must be separate.
 
 ### Deploy/start terminal
 
-In the terminal used for CLI operations, point `si` at the local Hub and deploy:
+In the terminal used for CLI operations, select the configured profile. For a Manager `space`
+profile, list connected Hubs and select the target before deploying (replace `<id>` with the
+desired Hub ID):
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
+si hub list
+si hub use <id>
+```
+
+For a direct Hub profile, no Manager target selection is needed. Deploy the archive:
+
+```sh
 si sequence deploy ./hello-sequence.tar.gz
 ```
 
@@ -202,10 +185,9 @@ or topic routing.
 
 There are three distinct execution scopes:
 
-1. **Direct Hub:** `si` targets `http://127.0.0.1:8000`; the Hub stores the package, starts its
+1. **Direct Hub:** `si` uses the `hub` Verser2 profile; the Hub stores the package, starts its
    Runner, and owns the Instance.
-2. **Manager-routed:** point the same installed CLI at the Manager with
-   `si config set apiUrl http://manager-host:8200`. The Manager routes upload/start/control
+2. **Manager-routed:** configure a `space` Verser2 profile for the Manager. The Manager routes upload/start/control
    operations to a connected Hub; the Runner still executes on that Hub. The Hub must first be
    connected using the deployment's verified Manager/verser2 configuration; do not assume that
    starting a Manager alone connects a Hub.

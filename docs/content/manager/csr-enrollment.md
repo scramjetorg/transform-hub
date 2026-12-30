@@ -52,12 +52,12 @@ sth-csr-enrollment redeem \
   --identity-dir "$HOME/.scramjet/hubs/hub-test" \
   --request "$HOME/.scramjet/csr/hub-test.request.json" \
   --grant-file "$HOME/.scramjet/csr/hub-test.grant.json" \
-  --manager-url https://manager.example.test:2443 \
+  --manager-url "$PRIVATE_ENROLLMENT_HTTPS_URL" \
   --ca-file ./manager-enrollment-ca.pem \
   --ca-fingerprint 'AA:BB:CC:...'
 ```
 
-The redeem command requires HTTPS, sends the grant only as an `Authorization: Bearer` header, pins the supplied CA fingerprint, and prints only the installed certificate path. Replace the example fingerprint with the complete SHA-256 fingerprint; do not use the abbreviated placeholder literally. The CA certificate and fingerprint must be delivered to the Hub through an authenticated deployment channel.
+Set `PRIVATE_ENROLLMENT_HTTPS_URL` to the deployment-supplied private HTTPS enrollment service, not the Verser2 endpoint. The redeem command requires HTTPS, sends the grant only as an `Authorization: Bearer` header, pins the supplied CA fingerprint, and prints only the installed certificate path. Replace the example fingerprint with the complete SHA-256 fingerprint; do not use the abbreviated placeholder literally. The CA certificate and fingerprint must be delivered to the Hub through an authenticated deployment channel.
 
 ### Host API
 

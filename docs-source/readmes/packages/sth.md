@@ -14,13 +14,9 @@ Install globally:
 npm install -g @scramjet/sth
 ```
 
-Start the Hub (default port 8000 with adapter selection):
+Start a local Hub using the [native mTLS configuration example](../../docs-source/transform-hub/configuration.md#native-local-hub) and provisioned credentials.
 
-```bash
-scramjet-transform-hub
-```
-
-With the [CLI](../../docs-source/cli/usage.md) installed, deploy a sequence from another terminal:
+With the CLI installed, configure a direct Hub [Verser2 profile](../../docs-source/cli/verser2-cli.md) before deploying, using `hub` ingress, the reachable Hub endpoint, and an authorized client certificate. For a Manager profile instead, [select a target Hub before deploying](../../docs-source/sequences/setup-and-run.md#deploystart-terminal) with `si hub list` and `si hub use <id>`. Then deploy from another terminal:
 
 ```bash
 si sequence pack /path/to/sequence -o sequence.tar.gz
@@ -31,14 +27,16 @@ si sequence deploy sequence.tar.gz
 
 STH accepts command-line flags and a configuration file. Common options:
 
-- `--port`, `-P` — API port (default: 8000)
+- `--port`, `-P` — legacy HTTP API port (default: 8000); lower-security private/local compatibility only, not public ingress
 - `--hostname`, `-H` — API bind address (default: 0.0.0.0)
 - `--log-level`, `-L` — log level (trace, debug, info, warn, error)
-- `--cpm-url`, `-C` — Manager URL for Hub-to-Manager connectivity
+- `--cpm-id` — target Manager identifier for managed operation
+- `--verser2-host-url` — explicitly configured HTTPS Manager/MultiManager Verser2 endpoint
 - `--runtime-adapter` — runner adapter: `process`, `docker`, or `kubernetes`
 - `--config`, `-c` — path to JSON configuration file
 
 Run `scramjet-transform-hub --help` for the full option listing.
+For managed startup, configure compatible routes and peer IDs, the Manager CA, and authorized Hub client credentials as shown in [Connecting Hubs](../../docs-source/manager/connecting-hubs.md). `--cpm-url` / `cpmUrl` remains a legacy compatibility option, not a requirement for native managed startup.
 
 ## Stability
 

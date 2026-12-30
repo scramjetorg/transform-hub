@@ -10,7 +10,7 @@ title: Legacy v1 API client (@scramjet/api-client)
 
 ## Overview
 
-The `@scramjet/api-client` package provides a TypeScript/JavaScript library that wraps the v1 Hub and Manager HTTP APIs in a typed, promise-based interface.
+The `@scramjet/api-client` package provides a TypeScript/JavaScript library that wraps the v1 Hub and Manager HTTP APIs in a typed, promise-based interface. These are lower-security compatibility interfaces for private integration or local development only. They do not speak Verser2. Set `PRIVATE_HUB_REST_URL` and `PRIVATE_MANAGER_REST_URL` to deployment-supplied private REST base URLs, without a trailing slash; never substitute a Verser2 listener or expose the legacy HTTP endpoints.
 
 ### Installation
 
@@ -25,7 +25,7 @@ The `HostClient` provides direct access to a single Hub's v1 API:
 ```typescript
 import { HostClient } from "@scramjet/api-client";
 
-const host = new HostClient("http://localhost:8000/api/v1");
+const host = new HostClient(`${process.env.PRIVATE_HUB_REST_URL}/api/v1`);
 
 // List Instances on this Hub
 const instances = await host.listInstances();
@@ -47,7 +47,7 @@ The `ManagerClient` provides access to the Manager's unified control plane:
 ```typescript
 import { createHostClient, ManagerClient } from "@scramjet/api-client";
 
-const manager = new ManagerClient("http://localhost:8200/api/v1", undefined, createHostClient);
+const manager = new ManagerClient(`${process.env.PRIVATE_MANAGER_REST_URL}/api/v1`, undefined, createHostClient);
 
 // List all Instances across all Hubs
 const instances = await manager.getInstances();
@@ -100,25 +100,25 @@ const hostClient = await manager.getHostClient(hubId);
 
 ### Direct HTTP access (v1)
 
-You can call the v1 Hub or Manager API directly with any HTTP client:
+You can call the private v1 Hub or Manager REST API with an HTTP client. These examples use the deployment-supplied private Hub URL, not a public endpoint:
 
 List Instances:
 
 ```bash
-curl http://localhost:8000/api/v1/instances
+curl "$PRIVATE_HUB_REST_URL/api/v1/instances"
 ```
 
 Upload a Sequence:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/sequence \
+curl -X POST "$PRIVATE_HUB_REST_URL/api/v1/sequence" \
   -F "package=@./my-sequence.tar.gz"
 ```
 
 Get Instance info:
 
 ```bash
-curl http://localhost:8000/api/v1/instance/<id>
+curl "$PRIVATE_HUB_REST_URL/api/v1/instance/$INSTANCE_ID"
 ```
 
 ### Migration to v2

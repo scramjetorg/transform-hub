@@ -17,8 +17,6 @@ COPY --from=builder /build/dist ./dist
 
 RUN npm install --omit=dev -g ./dist/multi-manager
 
-EXPOSE 11000
-EXPOSE 11001
-
 USER mcpm
 ENTRYPOINT [ "scramjet-cloud-platform-multi-manager" ]
+CMD ["--host=127.0.0.1"]

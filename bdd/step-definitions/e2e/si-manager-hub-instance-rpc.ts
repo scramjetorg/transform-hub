@@ -119,13 +119,44 @@ When("I configure the real si CLI for the aggregation Manager ingress", async fu
         token: "",
         log: { debug: false, format: "pretty" },
         verser2: {
-            endpoint: `https://127.0.0.1:${this.resources.aggVerser2Port}`,
+            endpoint: String(this.resources.aggVerser2PublicUrl || `https://127.0.0.1:${this.resources.aggVerser2Port}`),
             brokerId: `bdd-si-${managerId}`,
             ingress: { level: "space", expectedId: managerId, routeDomain: `manager.${managerId}.scramjet.internal` },
-            tls: { caFile: tlsPath },
+            tls: this.resources.aggNativeClientTls || { caFile: tlsPath },
             timeoutMs: 12000
         }
     });
+});
+
+Then("the real si CLI eventually sees the native managed Hub in inventory", { timeout: 60000 }, async function(this: CustomWorld) {
+    const deadline = Date.now() + 50000;
+    let diagnostic = "no attempt";
+    while (Date.now() < deadline) {
+        const hub = this.resources.aggHubs?.["hub-rpc"]?.process;
+        assert.ok(hub && hub.exitCode === null, "Native Hub exited before registration");
+        const child = spawn("/usr/bin/env", [...si, "-c", state(this).profile!, "api", "get", "/api/v2/hubs"], {
+            env: this.scenarioIsolation!.environment(),
+        });
+        this.scenarioLifecycle.ownChild(child, "si native Hub inventory", { group: true });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", chunk => stdout += chunk.toString());
+        child.stderr.on("data", chunk => stderr += chunk.toString());
+        const code = await new Promise<number | null>((resolve, reject) => {
+            const timer = setTimeout(() => child.kill("SIGTERM"), 15000);
+            child.once("error", error => { clearTimeout(timer); reject(error); });
+            child.once("close", value => { clearTimeout(timer); resolve(value); });
+        });
+        diagnostic = `exit=${code}, stdout=${stdout}, stderr=${stderr}`;
+        if (code === 0) {
+            try {
+                const inventory = JSON.parse(stdout);
+                if (inventory.items?.some((hub: any) => hub.id === "hub-rpc")) return;
+            } catch { /* Retry until inventory is available. */ }
+        }
+        await pause(100);
+    }
+    assert.fail(`Native Hub did not appear in si inventory: ${diagnostic}`);
 });
 
 When("the real si CLI posts one unique instance RPC request", { timeout: 30000 }, async function(this: CustomWorld) {
