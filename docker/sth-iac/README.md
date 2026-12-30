@@ -1,8 +1,8 @@
 # Declarative Transform Hub
 
-Candidate image, not yet published or runtime-verified. This inherits the exact
-matching blank Hub and defaults to `/etc/scramjet/sth.yaml` and an empty startup
-manifest. For a custom process-adapter Hub, use a verified IaC image digest:
+This image inherits the matching blank Hub and defaults to `/etc/scramjet/sth.yaml`
+and an empty startup manifest. To build a Hub with your own sequences, set
+`STH_IAC_IMAGE` to the IaC image reference:
 
 ```dockerfile
 ARG STH_IAC_IMAGE

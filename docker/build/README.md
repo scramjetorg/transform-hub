@@ -11,7 +11,7 @@ Derivation version 1 records exact excluded root-relative paths in
 `docker-build-metadata.json`: `tarballs/` for every variant, and, for Alpine,
 `__pypackages__/` under each audited installed `@scramjet/runner-python` location,
 including nested or aliased locations. The npm package and its other files remain.
-Debian variants retain those Python files. This is not a Python support claim.
+Debian variants retain those Python files; the Hub image targets Node process sequences.
 
 The relative `file:tarballs/...` paths in the frozen lock and manifest are retained,
 but the export is not a self-contained npm replay bundle. To replay, use a fresh
@@ -23,18 +23,16 @@ version with `npm ci --omit=dev --ignore-scripts --strict-peer-deps`; do not run
 `npm install` or regenerate the lock. The replay restores the full installation;
 apply the recorded derivation exclusions afterwards to reproduce the exported payload.
 
-After staging a verified release-format npm bundle and landing the package-export
-resolver, from the repository root run:
+After staging a verified release-format npm bundle, from the repository root run:
 
 ```sh
 CANDIDATE=/absolute/path/to/verified-bundle docker buildx bake -f docker/docker-bake.hcl --print
 CANDIDATE=/absolute/path/to/verified-bundle docker buildx bake -f docker/docker-bake.hcl debian
 ```
 
-Use `debian-slim`, `alpine`, or `matrix` instead of `debian`. The default group
-is Debian. These builds do not push. `CANDIDATE` is a named context mounted only
+Use `debian-slim`, `alpine`, or `matrix` instead of `debian`. The three variant
+tags are `debian`, `debian-slim`, and `alpine`; the default group is Debian.
+These builds do not push. `CANDIDATE` is a named context mounted only
 during resolution, not copied into the export. CI can override `HUB_DEBIAN`,
 `HUB_DEBIAN_SLIM`, or `HUB_ALPINE` with a `docker-image://repository@sha256:...`
 reference to the corresponding tested blank Hub when constructing IaC.
-
-These are candidate recipes, not verified or published image references.

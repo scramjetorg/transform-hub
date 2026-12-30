@@ -1,8 +1,8 @@
 # Blank Transform Hub
 
-Candidate image, not yet published or runtime-verified. Runs as UID/GID 10001
+The blank Hub runs as UID/GID 10001
 with the process adapter and no startup manifest. Node process sequences are the
-initial target; Python and Bun support is not claimed. The default sequence
+initial target; Python and Bun are not supported by this image. The default sequence
 store is `/var/lib/scramjet/.scramjet_sequences`; persist it with suitable
 volume ownership, or select a different path using `--sequences-root`.
 
