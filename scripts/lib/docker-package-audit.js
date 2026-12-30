@@ -1,5 +1,3 @@
-"use strict";
-
 const path = require("node:path").posix;
 
 // npm's lockfile keys use slash-separated node_modules paths on every OS.

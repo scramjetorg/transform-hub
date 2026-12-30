@@ -1,5 +1,3 @@
-"use strict";
-
 const assert = require("node:assert/strict");
 const { deriveDestinations, simulatePromotion } = require("./lib/docker-oci-promotion");
 

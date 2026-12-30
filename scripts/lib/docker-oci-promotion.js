@@ -1,5 +1,3 @@
-"use strict";
-
 const REPOSITORIES = ["build-packages", "multi-manager", "sth", "sth-iac", "si"];
 const VARIANTS = ["debian", "debian-slim", "alpine"];
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
