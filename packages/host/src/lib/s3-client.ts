@@ -42,7 +42,10 @@ export class S3Client {
     setAgent(agent: Agent) {
         this.assertNotDisposed();
         this.agent = agent;
-        this.requestHandler.updateHttpClientConfig("httpAgent", agent);
+        // Keep the previous handler alive for requests already in flight, and do
+        // not destroy it: its HTTP agent may be borrowed from the connector.
+        this.requestHandler = new NodeHttpHandler({ httpAgent: agent, httpsAgent: this.ownedHttpsAgent });
+        this.client = this.createClient();
     }
 
     async getObject(options: { filename: string; directory?: string }):

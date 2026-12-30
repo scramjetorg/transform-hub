@@ -9,7 +9,7 @@ title: Run a Manager and Hubs with Docker Compose
 
 # Run a Manager and Hubs with Docker Compose
 
-This example starts the Docker MultiManager image with its embedded Manager and a direct Hub. They start independently: adding a connected Hub requires deployment-specific private CPM registration and Verser2 peer configuration described in [Connecting Hubs](connecting-hubs.md). Running containers alone do not prove registration or routing.
+This example starts the Docker MultiManager image with its embedded Manager and a direct Hub. They start independently: connecting the Hub requires a Manager ID, explicit HTTPS Verser2 endpoint, peer routes, and client credentials as described in [Connecting Hubs](connecting-hubs.md). Running containers alone do not prove registration or routing.
 
 ## Prerequisites
 
@@ -18,7 +18,7 @@ This example starts the Docker MultiManager image with its embedded Manager and 
 - Set `MANAGER_URL` to the reachable Manager HTTPS URL on 2443. The Hub URL uses 2444. Resolve the names from the client and the containers that need them.
 - Place the Manager files in `./manager-tls` and Hub files in `./hub-tls` with names shown below. Mount them read-only and make them readable by UID 10001. Give the named data volumes suitable ownership for that user.
 
-The legacy Manager REST and CPM registration surfaces are private integration only. A deployment-supplied private CPM URL is separate from the Verser2 URL and must not be used as an `si` endpoint. Do not publish the legacy HTTP listeners; the Hub's port 8000 is lower-security HTTP for private localhost/development only.
+Do not publish the legacy HTTP listeners; the Hub's port 8000 is lower-security HTTP for private localhost/development only.
 
 ## Configure and start
 
@@ -88,7 +88,7 @@ docker compose -f compose.yaml ps
 docker compose -f compose.yaml logs --tail=100 manager hub
 ```
 
-The example publishes only the mTLS control ports. Adapt network access and firewall rules to your environment. For managed operation, add the private CPM and peer configuration to the Hub deployment; verify registration and inventory readiness through the Manager before routing work. Do not assume the Manager is ready merely because the container is running.
+The example publishes only the mTLS control ports. Adapt network access and firewall rules to your environment. For managed operation, add the Manager ID, explicit HTTPS endpoint, peer configuration and Hub client credentials described in [Connecting Hubs](connecting-hubs.md); mount the credentials into the Hub container. Verify registration and inventory readiness through the Manager before routing work. Do not assume the Manager is ready merely because the container is running.
 
 ## Use `si`
 

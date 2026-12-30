@@ -18,14 +18,7 @@ The standalone Manager package currently exposes a programmatic/package entrypoi
 npm run start -w @scramjet/manager
 ```
 
-Hubs connect to a Manager using legacy CPM registration fields plus the current verser2 host endpoint and TLS/mTLS configuration. Set `PRIVATE_CPM_URL` to the operator-provided private compatibility endpoint; it is not the public CLI ingress:
-
-```bash
-scramjet-transform-hub \
-  --cpm-id production-node-1 \
-  --cpm-url "$PRIVATE_CPM_URL" \
-  --verser2-host-url https://manager-host:2443
-```
+For managed Hub startup, explicitly configure the Manager ID and HTTPS Verser2 endpoint, matching peer routes, Manager CA, and authorized Hub client credentials. See [Connecting Hubs](../../docs-source/manager/connecting-hubs.md) for the startup example and compatibility notes.
 
 For public CLI access, configure the [Verser2 profile](../../docs-source/cli/verser2-cli.md) for Manager `https://manager:2443` and `space` ingress; the embedded Manager route is `manager.cpm-manager.scramjet.internal`. Direct Hub access uses `https://hub:2444`, `hub` ingress, and a client certificate.
 

@@ -41,17 +41,26 @@ Bearer grants are sent only in the HTTPS `Authorization: Bearer ...` header; nev
 
 See [Controlled CSR enrollment](csr-enrollment.md) for the complete API, configuration, trust, recovery, rotation, and limitation details.
 
-## Legacy automatic registration
+## Managed Hub startup
 
-The v1-era CPM registration flow requires both a CPM identifier and a deployment-supplied **private** CPM registration URL. This URL is not the Verser2 endpoint. Configure both independently, including deployment-specific peer identity and TLS settings; the following is a fragment, not a complete TLS configuration:
+Provision a Manager that accepts the Hub's client certificate, then configure the Hub with the Manager identifier, an explicitly supplied HTTPS Verser2 host URL, and compatible peer identities and routes. For the Docker embedded Manager, its identifier is `cpm-manager` and its route is `manager.cpm-manager.scramjet.internal`. Replace the Hub ID and peer names with unique values for each Hub, and adjust the URL and credential paths for your deployment:
 
 ```bash
-sth --cpm-id production-node-1 \
-  --cpm-url "$PRIVATE_CPM_URL" \
-  --verser2-host-url "$MANAGER_URL"
+sth --id hub-1 --cpm-id cpm-manager \
+  --verser2-enabled=true \
+  --verser2-host-url https://manager.example.com:2443 \
+  --verser2-broker-peer-id sth.hub-1.broker \
+  --verser2-broker-target-domain manager.cpm-manager.scramjet.internal \
+  --verser2-guest-peer-id sth.hub-1.guest \
+  --verser2-guest-route-domain sth.hub-1.scramjet.internal \
+  --verser2-ca-file /etc/scramjet/tls/manager-ca.pem \
+  --verser2-cert-file /etc/scramjet/tls/hub-client.pem \
+  --verser2-key-file /etc/scramjet/tls/hub-client-key.pem
 ```
 
-The Hub sends a registration request on startup and uses the Verser2 host URL for transport connectivity. Supply the Manager URL on port 2443, server CA, authorized client certificate and key, and peer configuration as required by the deployment. Never publish the legacy Manager REST endpoint to make registration work.
+The Manager server certificate SAN must match the URL hostname, and its client-auth policy must authorize the Hub certificate. Protect the private key. The URL must be explicitly supplied via `--verser2-host-url`, `SCRAMJET_VERSER2_HOST_URL`, or `verser2.hostUrl` in the configuration file; the default URL alone does not activate managed mode. Set `cpmId` in the file instead of `--cpm-id` if preferred. Leave legacy `cpmUrl` and `platform.api` unset for this mode. Optionally add `--strict-platform-connection` to require the connection at startup and stop if reconnection is exhausted.
+
+`--cpm-url` / `cpmUrl` remains a compatibility setting for existing legacy deployments; it is not the Verser2 host URL and is not needed for native managed startup. Do not expose a legacy HTTP listener for registration.
 
 ## Manual registration
 
@@ -79,7 +88,7 @@ si hub delete <hub-id>
 
 ## Hub identity
 
-Each Hub should have a stable Hub identifier for operations and, when using legacy CPM registration, a CPM registration identifier. Set `--id` and use the private CPM and Verser2 settings described above.
+Each Hub should have a stable Hub identifier for operations and a Manager identifier. Set `--id` and `--cpm-id` and use the Verser2 settings described above.
 
 If no Hub ID is provided, the Hub generates a random one. Using explicit IDs makes it easier to identify Hubs in the Manager's registry.
 
@@ -92,7 +101,7 @@ If no Hub ID is provided, the Hub generates a random one. Using explicit IDs mak
 
 ## MultiManager considerations
 
-In a [MultiManager](overview.md#multimanager) setup, Hubs should be configured with the Manager/MultiManager Verser2 endpoint and TLS policy, plus a separate private CPM registration URL when required.
+In a [MultiManager](overview.md#multimanager) setup, configure Hubs with the Manager/MultiManager Verser2 endpoint, Manager identifier, compatible routes and TLS policy.
 
 Enrollment and lifecycle behavior depends on the deployed Manager/MultiManager configuration and should be reviewed with the generated config schema and verser2 settings. This documentation makes no automatic Hub-redirection, HA, or failover claim.
 

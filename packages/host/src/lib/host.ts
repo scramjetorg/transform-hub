@@ -109,6 +109,11 @@ const isDevelopment = development();
  * Using provided servers to set up API and server for communicating with Instance controllers.
  * Can communicate with Manager.
  */
+export interface HostStartupOptions {
+    /** The outbound URL was supplied by the caller, rather than filled in by defaults. */
+    verser2HostUrlExplicit?: boolean;
+}
+
 export class Host implements IHost, IComponent {
     apiHandler: HostAPIHandler;
     private _stopping: boolean = false;
@@ -263,7 +268,7 @@ export class Host implements IHost, IComponent {
      * @param {APIExpose} apiServer Server to attach API to.
      * @param {STHConfiguration} sthConfig Configuration.
      */
-    constructor(apiServer: APIExpose, sthConfig: STHConfiguration) {
+    constructor(apiServer: APIExpose, sthConfig: STHConfiguration, private readonly startupOptions: HostStartupOptions = {}) {
         this.config = sthConfig;
         this.publicConfig = ConfigService.getConfigInfo(sthConfig);
         this.sequenceStore = new SequenceStore();
@@ -383,7 +388,7 @@ export class Host implements IHost, IComponent {
         this.api.server.timeout = 0;
         this.api.server.requestTimeout = 0;
 
-        if (!!this.config.cpmId !== !!this.config.cpmUrl && !!this.config.cpmId !== !!this.config.platform?.api) {
+        if (!!this.config.cpmId !== !!this.config.cpmUrl && !!this.config.cpmId !== !!this.config.platform?.api && !this.isNativeManaged()) {
             throw new HostError("CPM_CONFIGURATION_ERROR", "CPM URL and ID must be provided together");
         }
     }
@@ -912,7 +917,7 @@ export class Host implements IHost, IComponent {
                 throw new HostError("PLATFORM_CONNECTION_LOST", "Strict platform connection is set, but no CPM URL or ID provided.");
             }
         } else {
-            const cpmHostName = this.config.platform?.api || this.config.cpmUrl;
+            const cpmHostName = this.config.platform?.api || this.config.cpmUrl || this.config.verser2.hostUrl;
             const cpmId = this.config.platform?.space || `:${this.config.cpmId}`;
             const cpmConnectorConfig: CPMConnectorOptions = {
                 description: this.config.description,
@@ -972,7 +977,9 @@ export class Host implements IHost, IComponent {
 
             const cpmStorageId = this.config.cpmId || (this.config.platform?.space || "").replace(/(.+?):/g, "");
             this.attachS3Client(new S3Client({
-                host: `${this.config.cpmUrl}/api/v1/cpm/${cpmStorageId}/api/v1`,
+                host: this.isNativeManaged()
+                    ? `http://${this.config.verser2.broker.targetDomain}/api/v1`
+                    : `${this.config.cpmUrl}/api/v1/cpm/${cpmStorageId}/api/v1`,
                 bucket: "s3"
             }));
         }
@@ -986,9 +993,10 @@ export class Host implements IHost, IComponent {
     }
 
     private attachS3Client(client: S3Client) {
-        this.s3Client = client;
         client.logger.pipe(this.logger);
+        if (!this.cpmConnector && this.isNativeManaged()) throw new Error("Native Manager storage requires a broker agent");
         if (this.cpmConnector) client.setAgent(this.cpmConnector.getHttpAgent());
+        this.s3Client = client;
     }
 
     public performStop(signal: number): void {
@@ -1018,7 +1026,17 @@ export class Host implements IHost, IComponent {
     }
 
     private isCPMConfigured() {
-        return (this.config.cpmUrl || this.config.platform?.api) && (this.config.cpmId || this.config.platform?.space);
+        return ((this.config.cpmUrl || this.config.platform?.api) && (this.config.cpmId || this.config.platform?.space)) || this.isNativeManaged();
+    }
+
+    private isNativeManaged(): boolean {
+        if (this.config.cpmUrl || this.config.platform?.api || !(this.config.cpmId || this.config.platform?.space)
+            || !this.startupOptions?.verser2HostUrlExplicit || !this.config.verser2.enabled) return false;
+        try {
+            return new URL(this.config.verser2.hostUrl).protocol === "https:";
+        } catch {
+            return false;
+        }
     }
 
     private async startListening() {

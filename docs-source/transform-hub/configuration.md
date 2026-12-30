@@ -210,9 +210,10 @@ The Compose network is internal by default. Application-owned endpoints are sepa
 Each Hub should have a unique identity for Manager coordination:
 
 - `--id` — explicit Hub identifier (auto-generated if omitted)
-- `--cpm-url` — deployment-supplied private CPM registration URL (requires `--cpm-id`); this is not a Verser2 endpoint
+- `--cpm-id` — target Manager identifier for managed operation
+- `--verser2-host-url` — explicitly configured HTTPS Manager/MultiManager Verser2 endpoint
 
-When `--cpm-url` is set together with `--cpm-id`, the Hub attempts the legacy Manager registration flow on startup. Current production deployments should also review `--verser2-host-url` and verser2 TLS/mTLS configuration in the [connecting Hubs guide](../manager/connecting-hubs.md).
+Managed operation also needs enabled Verser2 transport, compatible peer IDs and routes, and the Manager CA and authorized Hub client credentials. The host URL may instead be supplied via `SCRAMJET_VERSER2_HOST_URL` or file setting `verser2.hostUrl`; the default alone does not activate managed mode. Use file setting `cpmId` instead of `--cpm-id` if desired. Leave `cpmUrl` and `platform.api` unset for native managed mode. `--cpm-url` / `cpmUrl` is retained for legacy compatibility, not required for native startup. See the [connecting Hubs guide](../manager/connecting-hubs.md) for a complete connection fragment and the optional strict connection setting.
 
 ## Next steps
 

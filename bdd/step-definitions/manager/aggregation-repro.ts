@@ -592,6 +592,22 @@ async function sendAggregationManagerProxyRequest(
 // Background steps
 // =========================================================================
 
+Given("native managed Hub registration uses scenario mutual TLS", async function(this: CustomWorld) {
+    assert.ok(this.scenarioIsolation);
+    const tls = await this.scenarioIsolation.createMtlsControlIngress();
+    this.resources.aggNativeManagedHub = true;
+    this.resources.aggVerser2UseLocalhost = true;
+    this.resources.aggVerser2AdmissionCaFile = tls.allowedClient.caFile;
+    this.resources.aggVerser2CA = readFileSync(tls.allowedClient.caFile, "utf8");
+    this.resources.aggNativeClientTls = tls.allowedClient;
+    this.resources.aggVerser2HubClientTls = { "hub-rpc": tls.allowedClient };
+    this.resources.aggVerser2AllowedClientFingerprints = [tls.allowedFingerprint];
+    this.resources.aggVerser2MultiManagerTls = {
+        caFile: tls.allowedClient.caFile,
+        ...tls.server.tls,
+    };
+});
+
 Given("the aggregation MultiManager requires mutual TLS with scenario certificates", async function(this: CustomWorld) {
     assert.ok(this.scenarioIsolation, "ScenarioIsolation must be installed before creating the MultiManager mTLS identity");
     const tls = await this.scenarioIsolation.createMtlsControlIngress();
@@ -662,7 +678,7 @@ Given("an isolated MultiManager aggregation stack", { timeout: 30000 }, async fu
     const mmOptions = [
         `--id=${id}`,
         `--server-api-port=${mmPort}`,
-        "--host=0.0.0.0",
+        `--host=${this.resources.aggNativeManagedHub ? "127.0.0.1" : "0.0.0.0"}`,
         `--verser2-host-bind-port=${verser2Port}`,
         "--verser2-host-bind-host=0.0.0.0",
         `--verser2-host-public-url=${verser2PublicUrl}`,
@@ -683,6 +699,13 @@ Given("an isolated MultiManager aggregation stack", { timeout: 30000 }, async fu
     if (tlsConfig) {
         const configPath = resolve(tempDir, "verser2-host-config.json");
         writeFileSync(configPath, JSON.stringify({
+            ...(this.resources.aggNativeManagedHub ? { manager: {
+                id: managerId,
+                verser2: {
+                    localBroker: { peerId: `manager.${managerId}.broker`, routeDomain: `manager.${managerId}.scramjet.internal` },
+                    localGuest: { peerId: `manager.${managerId}.guest`, routeDomain: `manager.${managerId}.scramjet.internal` },
+                },
+            } } : {}),
             verser2: {
                 host: {
                     publicUrl: verser2PublicUrl,
@@ -710,6 +733,10 @@ Given("an isolated MultiManager aggregation stack", { timeout: 30000 }, async fu
     this.resources.aggTempDir = tempDir;
     this.resources.aggVerser2Port = verser2Port;
     this.resources.aggVerser2PublicUrl = verser2PublicUrl;
+
+    // The native scenario provisions the embedded Manager and trust at startup;
+    // it must not use legacy HTTP to configure or wait for the control plane.
+    if (this.resources.aggNativeManagedHub) return;
 
     const diagnostics = managerLifecycleLog(this);
     try {
@@ -827,7 +854,7 @@ Given("an STH hub {string} is connected to the aggregation Manager", {
     const hubOpts = [
         `--id=${hubName}`,
         `--config=${configPath}`,
-        `--cpm-url=${this.resources.aggMMApiBase}`,
+        ...(this.resources.aggNativeManagedHub ? [] : [`--cpm-url=${this.resources.aggMMApiBase}`]),
         `--cpm-id=${managerId}`,
         `--port=${apiPort}`,
         `--hostname=127.0.0.1`,
@@ -859,6 +886,10 @@ Given("an STH hub {string} is connected to the aggregation Manager", {
         SCRAMJET_VERSER2_RUNNER_HOST_IDENTITY_DIR: `${hubDir}/verser2-runner-host`,
         SCRAMJET_VERSER2_RUNNER_HOST_ALLOW_LOCAL_PEERS: "true",
     };
+    if (this.resources.aggNativeManagedHub) {
+        hubEnv.SCRAMJET_CPM_URL = undefined;
+        hubEnv.SCRAMJET_PLATFORM_API = undefined;
+    }
 
     const hubClientTls = (this.resources.aggVerser2HubClientTls as Record<string, { certFile: string; keyFile: string }> | undefined)?.[hubName];
     if (hubClientTls) {
@@ -885,6 +916,12 @@ Given("an STH hub {string} is connected to the aggregation Manager", {
         const apiBase = `http://127.0.0.1:${apiPort}/api/v1`;
 
         aggregationProcesses(this).push(proc);
+
+        if (this.resources.aggNativeManagedHub) {
+            this.resources.aggHubs = { [hubName]: { process: proc, apiBase } };
+            this.resources.aggHubCount = 1;
+            return;
+        }
 
         await waitForGet(apiBase, "version", 30_000);
         const startupConfig = JSON.parse(readFileSync(startupConfigAbsolute, "utf8"));

@@ -4,12 +4,9 @@ import {
     ConfigOptionDescriptor,
     createOptionRegistry,
     isHelpRequested,
-    loadConfig,
     parseCliOptions,
     printHelpAndExitIfRequested,
-    sthOutboundVerser2ConfigSchema,
     sthOutboundVerser2Options,
-    z,
     ConfigService,
     getRuntimeAdapterOption
 } from "@scramjet/config";
@@ -23,6 +20,7 @@ import { FileBuilder, processCommanderRunnerEnvs } from "@scramjet/utility";
 import { constants } from "os";
 import { augmentOptions, registerRuntimeAdapterOption } from "@scramjet/adapters";
 import { logColorsConfig, logColorsOption, runnerLogConfig, runnerLogForwardingOption } from "../log-options";
+import { loadVerser2StartupConfig } from "../verser2-startup-config";
 
 const stringToIntSanitizer = (str: string) => {
     const parsedValue = parseInt(str, 10);
@@ -145,20 +143,14 @@ const options = parseCliOptions({ argv: process.argv, options: finalRegistry.get
 (async () => {
     const configService = new ConfigService();
     const resolveFile = (path: string) => path && resolve(process.cwd(), path);
-    const verser2 = loadConfig<{ verser2: STHConfiguration["verser2"] }>({
-        schema: z.object({ verser2: sthOutboundVerser2ConfigSchema }).passthrough() as z.ZodType<{ verser2: STHConfiguration["verser2"] }>,
-        defaults: { verser2: configService.getConfig().verser2 },
-        configFilePath: options.config,
-        env: process.env,
-        cli: options as unknown as Record<string, unknown>,
-        options: sthOutboundVerser2Options
-    }).config.verser2;
+    const loadedVerser2 = loadVerser2StartupConfig(configService.getConfig().verser2, options.config, process.env, options as unknown as Record<string, unknown>);
+    const verser2 = loadedVerser2.verser2;
 
     if (options.config) {
         const configFile = FileBuilder(options.config);
 
         if (!(configFile.exists() && configFile.isReadable())) throw new Error("Unable to read config file");
-        const configContents = configFile.read() as DeepPartial<STHConfiguration>;
+        const configContents = loadedVerser2.fileConfig as DeepPartial<STHConfiguration>;
 
         if (configContents.startupConfig && !options.startupConfig && typeof configContents.startupConfig === "string") {
             (configContents as any).startupConfig = resolve(dirname(resolve(process.cwd(), options.config)), configContents.startupConfig);
@@ -282,7 +274,10 @@ const options = parseCliOptions({ argv: process.argv, options: finalRegistry.get
             {
                 verbose: ["DEBUG", "TRACE"].includes(config.logLevel)
             },
-            config
+            config,
+            {
+                verser2HostUrlExplicit: loadedVerser2.verser2HostUrlExplicit
+            }
         )
         .then(async (host: Host) => {
             // Host..main is done, so we can now wait until all sequences exited.

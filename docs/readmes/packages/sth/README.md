@@ -32,11 +32,13 @@ STH accepts command-line flags and a configuration file. Common options:
 - `--port`, `-P` — legacy HTTP API port (default: 8000); lower-security private/local compatibility only, not public ingress
 - `--hostname`, `-H` — API bind address (default: 0.0.0.0)
 - `--log-level`, `-L` — log level (trace, debug, info, warn, error)
-- `--cpm-url`, `-C` — Manager URL for Hub-to-Manager connectivity
+- `--cpm-id` — target Manager identifier for managed operation
+- `--verser2-host-url` — explicitly configured HTTPS Manager/MultiManager Verser2 endpoint
 - `--runtime-adapter` — runner adapter: `process`, `docker`, or `kubernetes`
 - `--config`, `-c` — path to JSON configuration file
 
 Run `scramjet-transform-hub --help` for the full option listing.
+For managed startup, configure compatible routes and peer IDs, the Manager CA, and authorized Hub client credentials as shown in [Connecting Hubs](https://github.com/scramjetorg/transform-hub/blob/HEAD/docs-source/manager/connecting-hubs.md). `--cpm-url` / `cpmUrl` remains a legacy compatibility option, not a requirement for native managed startup.
 
 ## Stability
 
