@@ -26,8 +26,9 @@ apply the recorded derivation exclusions afterwards to reproduce the exported pa
 After staging a verified release-format npm bundle, from the repository root run:
 
 ```sh
-CANDIDATE=/absolute/path/to/verified-bundle docker buildx bake -f docker/docker-bake.hcl --print
-CANDIDATE=/absolute/path/to/verified-bundle docker buildx bake -f docker/docker-bake.hcl debian
+export CANDIDATE=/absolute/path/to/verified-bundle
+docker buildx bake --allow=fs.read="$CANDIDATE" -f docker/docker-bake.hcl --print
+docker buildx bake --allow=fs.read="$CANDIDATE" -f docker/docker-bake.hcl debian
 ```
 
 Use `debian-slim`, `alpine`, or `matrix` instead of `debian`. The three variant

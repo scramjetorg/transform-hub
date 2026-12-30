@@ -22,7 +22,8 @@ const server = createServer();
 // Register a route using the server's handler helpers.
 server.get("/health", async () => ({ status: "ok" }));
 
-await server.listen(8000, "0.0.0.0");
+// Custom local HTTP server, not the public Hub control ingress.
+await server.listen(3000, "127.0.0.1");
 ```
 
 ## Stability

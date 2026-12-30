@@ -20,11 +20,7 @@ si --version
 
 ### Targeting a Hub or Manager
 
-By default the CLI connects to `http://localhost:8000`. Change the target:
-
-```bash
-si config set apiUrl http://manager-host:8200
-```
+Configure a [Verser2 profile](../../docs-source/cli/verser2-cli.md) before using the public control plane. Use Manager `https://manager:2443` with `space` ingress (embedded Manager route `manager.cpm-manager.scramjet.internal`), or direct Hub `https://hub:2444` with `hub` ingress and a client certificate. Adapt hostnames and credentials to the deployment.
 
 ### Common commands
 
@@ -63,7 +59,7 @@ si hub info
 
 Run `si --help` for all commands, or `si <resource> --help` for resource-specific options.
 
-> **Note**: The CLI currently uses compatibility workflows targeting the v1 Hub/Manager API (`/api/v1` route tree). A v2 API update is planned; backwards compatibility will be maintained.
+> A configured Verser2 profile does not fall back to v1; commands without a native counterpart are unavailable. See the profile guide for capabilities and compatibility details.
 
 ## Configuration
 
@@ -71,7 +67,6 @@ The CLI stores profiles and configuration in `~/.si/` by default, with session/t
 
 ```bash
 si config print
-si config set apiUrl <url>
 si config set <key> <value>
 ```
 

@@ -18,9 +18,14 @@ test("PR builds and verifies the release-format bundle before the full local Bak
     t.regex(job, /prepare:release --workspace @scramjet\/runner-python/);
     t.regex(job, /FLAT_PACKAGES=true MAKE_PUBLIC=true NO_INSTALL=true node scripts\/build-all\.js -w release --ts-config tsconfig\.build\.json/);
     t.true(job.indexOf("verify-bundle") < job.indexOf("docker buildx bake"));
-    t.regex(job, /docker buildx bake -f docker\/docker-bake\.hcl matrix --load/);
+    t.true(job.includes('docker buildx bake -f docker/docker-bake.hcl matrix --load --allow=fs.read="$CANDIDATE"'));
     t.regex(job, /for variant in debian debian-slim alpine/);
     t.regex(job, /for app in si multi-manager sth sth-iac/);
+    t.true(job.includes("si) expected_ports='' ;;"));
+    t.true(job.includes("multi-manager) expected_ports='2443/tcp' ;;"));
+    t.true(job.includes("sth|sth-iac) expected_ports='2444/tcp' ;;"));
+    t.true(job.includes(".Config.ExposedPorts"));
+    t.true(job.includes('= "$expected_ports"'));
     t.notRegex(job, /id-token:|packages: write|docker (?:push|login)/);
 });
 

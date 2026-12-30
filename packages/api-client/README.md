@@ -10,15 +10,17 @@ For new integrations, prefer [@scramjet/rest-api2](../rest-api2/README.md) which
 
 ## Quick start
 
+Configure private legacy API base URLs for your deployment. These HTTP v1 clients do not use the public Verser2 ingress; see [CLI profile setup](../../docs-source/cli/verser2-cli.md) for public control-plane access.
+
 ```typescript
 import { HostClient } from "@scramjet/api-client";
 import { ManagerClient } from "@scramjet/api-client";
 
 // Host client — connect directly to an STH instance
-const host = new HostClient("http://localhost:8000/api/v1");
+const host = new HostClient(process.env.LEGACY_HUB_API_URL!);
 
 // Manager client — connect to a Manager
-const manager = new ManagerClient("http://manager-host:8200/api/v1");
+const manager = new ManagerClient(process.env.LEGACY_MANAGER_API_URL!);
 ```
 
 ## Stability
@@ -50,7 +52,7 @@ import { /* ... */ } from "@scramjet/api-client";
 
 ## Documentation
 
-See the [package docs](../../dist-docs/reference/typescript/api-client/README.md) for full documentation.
+See the [package docs](../../docs/reference/typescript/api-client/README.md) for full documentation.
 
 ---
 

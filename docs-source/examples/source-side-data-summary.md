@@ -89,34 +89,15 @@ npm install --omit=dev
 si sequence pack . -o source-side-data-summary.tar.gz
 ```
 
-## Foreground Hub
+## Deployment prerequisite
 
-Keep this terminal running. The Hub store is separate from the source directory; the Process Adapter reads `/opt/example/source-data` directly from the host.
-
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 \
-  --sequences-root "$PWD/sequence-store"
-```
-
-## Readiness
-
-In another terminal, wait until the Hub reports ready.
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 ## Deploy and start
 
 Deploy the package with the absolute path that is accessible to this runner, then use the returned instance ID in the output command.
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence deploy ./source-side-data-summary.tar.gz \
   --config-string '{"sourceDirectory":"/opt/example/source-data"}'
 si instance list

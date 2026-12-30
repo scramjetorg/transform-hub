@@ -36,11 +36,9 @@ Install the Hub and CLI packages:
 npm install -g @scramjet/sth @scramjet/cli
 ```
 
-Start the Hub (default: adapter detection on port 8000):
+Start a local Hub using the [native mTLS configuration example](./docs-source/transform-hub/configuration.md#native-local-hub) and provisioned credentials.
 
-```bash
-scramjet-transform-hub
-```
+Before deploying, configure a direct Hub Verser2 profile using the [CLI setup instructions](./docs-source/cli/verser2-cli.md), with `hub` ingress, the reachable Hub endpoint, and an authorized client certificate. For a Manager profile instead, [select a target Hub before deploying](./docs-source/sequences/setup-and-run.md#deploystart-terminal) with `si hub list` and `si hub use <id>`.
 
 Package and deploy a sequence from another terminal:
 

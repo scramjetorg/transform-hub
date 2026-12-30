@@ -1,11 +1,5 @@
-version: "3"
-services:
-  scramjet-hub:
-    image: scramjetorg/sth:0.28.1
-    volumes:
-      - /tmp/:/tmp/
-      - /var/run/docker.sock:/var/run/docker.sock
-    ports:
-      - 8000:8000
-    restart: unless-stopped
-    command: ["scramjet-transform-hub"]
+# This historical Compose example is retired. For the current TLS-enabled Hub
+# and Manager deployment, see ../../docs-source/manager/docker-compose.md.
+# Copy the configuration from that guide into a new compose.yaml after
+# provisioning the required images, certificates, and Hub configuration.
+services: {}

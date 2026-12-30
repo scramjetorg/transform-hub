@@ -9,7 +9,7 @@ title: Verser2 CLI setup and usage
 The `si` CLI supports two transport paths:
 
 - **HTTP(S)/v1** — the existing path using the Hub/Manager v1 REST API via `apiUrl`. Default when no Verser2 profile is configured.
-- **Verser2/v2 (native)** — a Verser2 broker transport (with optional mTLS client authentication) that resolves typed v2 REST API contracts through the control-plane topology. Activated by a configured `verser2` profile block.
+- **Verser2/v2 (native)** — a Verser2 broker transport that resolves typed v2 API contracts through the control-plane topology. Activated by a configured `verser2` profile block. The Docker Manager and direct Hub listeners require mTLS.
 
 A configured Verser2 profile **never** silently falls back to HTTP(S)/v1. Commands without a native v2 counterpart exit immediately with exit code `80` (`UNAVAILABLE`). The HTTP(S)/v1 path remains active only when no Verser2 profile is selected.
 
@@ -29,7 +29,7 @@ A configured Verser2 profile **never** silently falls back to HTTP(S)/v1. Comman
 - `si` CLI installed (see [CLI usage](./usage.md)).
 - A Verser2 broker at the target endpoint (MultiManager, Manager, or Hub).
 - Server CA certificate (PEM) to verify the broker's TLS server certificate. Required for every Verser2 profile.
-- Client credential for mTLS (optional): either a PEM certificate + key pair, or a PKCS#12 (PFX) file. Only needed when the configured ingress enforces client certificate authentication.
+- Deployment-issued client credential: either a PEM certificate + key pair, or a PKCS#12 (PFX) file. Both default Docker ingresses require mTLS.
 - Passphrase for the private key or PFX (optional) — supplied via a file or environment variable reference.
 - The target broker ID, ingress level/ID/domain values provided by the platform operator.
 - Linux or macOS (POSIX permission checks are not enforced on Windows).
@@ -38,24 +38,37 @@ A configured Verser2 profile **never** silently falls back to HTTP(S)/v1. Comman
 
 A Verser2 profile is a set of properties under the `verser2` key in a CLI profile. Configure it with `si config set verser2.<field> <value>`.
 
-**Minimal profile — CA only (no client credentials).** Use this when the target ingress does not require client authentication:
+**Embedded Manager profile.** Set `MANAGER_URL` to the reachable HTTPS URL on port 2443, with a hostname matching the server certificate SAN. Use the deployment's server CA and authorized client certificate and key. The image's primary listener provides the embedded Manager's `space` route, not a root `platform` route. Adapt the ID and route if reconfigured. Set private key permissions to `600`.
 
-```text
-si config set verser2.endpoint https://broker.example.com:2444
-si config set verser2.brokerId my-broker
-si config set verser2.ingress.level platform
-si config set verser2.ingress.expectedId mm-1
-si config set verser2.ingress.routeDomain mm-1-default
-si config set verser2.tls.caFile /etc/scramjet/ca.pem
-si config set verser2.timeoutMs 15000
-```
-
-**With mTLS client credentials (PEM).** Add these when the ingress requires client certificate authentication:
-
-```text
+```sh
+si config set verser2.endpoint "$MANAGER_URL"
+si config set verser2.brokerId si.operator.broker
+si config set verser2.ingress.level space
+si config set verser2.ingress.expectedId cpm-manager
+si config set verser2.ingress.routeDomain manager.cpm-manager.scramjet.internal
+si config set verser2.tls.caFile /etc/scramjet/server-ca.pem
 si config set verser2.tls.certFile /etc/scramjet/client.pem
 si config set verser2.tls.keyFile /etc/scramjet/client-key.pem
+si api get /api/v2/ingress/identity
+si space version
 ```
+
+**Direct Hub profile.** Set `HUB_URL` to its reachable HTTPS URL on port 2444 and `HUB_ID` to the exact configured Hub ID. Replace the three TLS paths if the Hub uses different trust and credentials. Its default route is shown; use the configured route if changed. When switching an existing profile, first clear any `verser2.target.spaceId` and `verser2.target.hubId` fields: direct Hub ingress has no descendant target.
+
+```sh
+si config set verser2.endpoint "$HUB_URL"
+si config set verser2.brokerId si.operator.broker
+si config set verser2.ingress.level hub
+si config set verser2.ingress.expectedId "$HUB_ID"
+si config set verser2.ingress.routeDomain sth.default.control.scramjet.internal
+si config set verser2.tls.caFile /etc/scramjet/server-ca.pem
+si config set verser2.tls.certFile /etc/scramjet/client.pem
+si config set verser2.tls.keyFile /etc/scramjet/client-key.pem
+si api get /api/v2/ingress/identity
+si hub version
+```
+
+Certificate names must match the URL hostname, and keys must be readable by the CLI user.
 
 Alternatively use a PKCS#12 (PFX) credential, which replaces the PEM identity:
 
@@ -132,7 +145,7 @@ Targets a dedicated Hub Verser2 host listener. Can reach:
 - **Cannot traverse upstream**: Manager, space, or platform operations are unavailable.
 - Has no descendant `target` — attempting `--space-id` or `--hub-id` fails with exit code `54`.
 
-This ingress is isolated to a single Host v2 router. It provides the same REST surface as the Hub's HTTP API but through a dedicated TLS Verser2 port (with optional mTLS). In the default port topology, the Hub control ingress listens on port `2446` when an explicit legacy Hub runner port `2444` is already in use; otherwise, the default TLS control ingress port is `2444`.
+This ingress is isolated to a single Host v2 router. The default Docker listener uses Verser2 with mTLS on port `2444`, not plain HTTP. Availability of individual CLI operations is described below.
 
 ### Route domain
 
@@ -331,7 +344,7 @@ This isolation is enforced at the transport layer — the CLI never sends an ups
 - Use `si config print` to verify the profile fields. Private fields are redacted.
 - Try the raw API path first for troubleshooting: `si api get /api/v2/ingress/identity` proves connectivity and identity matching without involving named command routing.
 - Increase `timeoutMs` if route readiness or identity verification times out.
-- Verify the broker is running and the endpoint is reachable: `curl -k https://<endpoint>:<port>/` (the Verser2 protocol is not HTTP, but a TCP check proves reachability).
+- Check network reachability and server logs; use the identity probe above to verify the actual Verser2 route and TLS trust. Do not disable certificate verification.
 - Check the server's advertised routes. `broker.getRoutes()` lists them; the CLI's `routeDomain` must match one exactly.
 - For PFX files, verify the file is a valid PKCS#12 container: `openssl pkcs12 -info -in client.pfx`.
 
@@ -343,7 +356,6 @@ This isolation is enforced at the transport layer — the CLI never sends an ups
 
 ## Limitations
 
-- **End-to-end CLI Verser2 coverage**: A configured CLI process with file-backed profiles traversing a real non-mTLS Hub ingress (CA-only, no client credentials) is covered by a focused integration test. The same test also validates hub-level isolation (upstream traversal rejection). The existing mTLS full-stack test covers MultiManager, Manager, and Hub ingress with real client certificate authentication, including successful traversal, upstream isolation, and rejected/invalid credentials. Broader scenario coverage (e.g. BDD CLI scenarios or multi-hop route chains) has not been exercised separately from the typed integration and unit coverage of the broker bridge, transport encoding, and route resolution layers.
 - **Endpoint inventory**: `si api endpoints` is an explicit exit-80 placeholder until the v2 endpoint-inventory route is bound.
 - **Config control**: `space|sequence|instance config set|reload`, `space|sequence|instance config get`, and `hub config set|reload` are exit-80 placeholders. Only `hub config get` is native.
 - **Store send/delete**: Deferred until server-side binding — exit-80 under Verser2.

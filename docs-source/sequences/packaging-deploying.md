@@ -74,20 +74,20 @@ Deployment is done through the Hub API or CLI. The typical flow:
 
 ### Via legacy v1 API
 
-These examples use the legacy `/api/v1` route tree, which remains supported for backwards compatibility. New API documentation should prefer generated v2 route docs when available.
+These examples use the legacy `/api/v1` route tree over an operator-provided private compatibility endpoint, `LEGACY_HUB_URL`. They do not address the public Verser2 ingress. For public CLI access, configure a [Verser2 profile](../cli/verser2-cli.md).
 
 ```bash
 # Upload the sequence package
-curl -X POST http://localhost:8000/api/v1/sequence \
+curl -X POST "$LEGACY_HUB_URL/api/v1/sequence" \
   -F "package=@my-sequence.tar.gz"
 
 # Start an instance
-curl -X POST http://localhost:8000/api/v1/sequence/:id/start \
+curl -X POST "$LEGACY_HUB_URL/api/v1/sequence/:id/start" \
   -H "Content-Type: application/json" \
   -d '{"appConfig": {"threshold": 42}, "args": ["--verbose"]}'
 
 # Get instance output
-curl http://localhost:8000/api/v1/instance/:instanceId/output
+curl "$LEGACY_HUB_URL/api/v1/instance/:instanceId/output"
 ```
 
 ### Via CLI

@@ -17,7 +17,7 @@ The **Manager** is the connected-Hub control plane in Transform Hub. It maintain
 - **Hub registry** — maintains a registry of connected Hubs and their current connection, health, and inventory status.
 - **Instance tracking** — tracks all running Sequence Instances across the fleet, providing a global view.
 - **Aggregation readiness** — exposes deterministic v2 health details that show whether connected Hubs have reported sequence and instance inventory.
-- **API surface** — exposes the primary REST API that the [CLI](../cli/usage.md) and [API client](../api/client-usage.md) target.
+- **API surface** — exposes v2 control routes through the TLS Verser2 ingress used by the [CLI](../cli/usage.md); Manager REST is a separate private integration surface (see [API clients](../api/client-usage.md)).
 
 ## Manager vs Hub
 

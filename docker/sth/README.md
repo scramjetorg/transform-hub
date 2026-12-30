@@ -1,17 +1,45 @@
 # Blank Transform Hub
 
-The blank Hub runs as UID/GID 10001
-with the process adapter and no startup manifest. Node process sequences are the
-initial target; Python and Bun are not supported by this image. The default sequence
-store is `/var/lib/scramjet/.scramjet_sequences`; persist it with suitable
-volume ownership, or select a different path using `--sequences-root`.
+The blank Hub runs as UID/GID 10001 with the process adapter and no startup
+manifest. Node process sequences are the initial target; Python and Bun are not
+supported by this image. Persist `/var/lib/scramjet` with suitable ownership.
+No Docker socket is required for the process adapter.
 
-```sh
-docker run --rm --init -p 127.0.0.1:8000:8000 "$HUB_IMAGE" --runtime-adapter=process --hostname=0.0.0.0 --port=8000
+The default config binds legacy HTTP to container loopback and enables the direct
+Verser2 mTLS control ingress on 0.0.0.0:2444. The advertised URL defaults to
+loopback and is **not** assumed reachable externally. Supply an operator config
+with the actual externally reachable DNS name and a matching certificate. For
+example, `hub.yaml` (replace the hostname and provision the files):
+
+```yaml
+runtimeAdapter: process
+host:
+  hostname: 127.0.0.1
+verser2:
+  controlIngress:
+    enabled: true
+    caFile: /run/tls/server-ca.pem
+    host:
+      bindHost: 0.0.0.0
+      bindPort: 2444
+      publicUrl: https://hub.example.com:2444
+      tls:
+        certFile: /run/tls/server.pem
+        keyFile: /run/tls/server-key.pem
+        clientAuthCaFile: /run/tls/client-ca.pem
+        mtlsRequired: true
 ```
 
-REST defaults to port 8000; runner callback 8001 and Verser2 2444/2445 are
-separate listeners and are not published by default. Configure authentication,
-TLS, bind addresses and advertised endpoints before exposing services. No Docker
-socket is required for the process adapter. See `docker/sth-iac/README.md` for
-declarative startup.
+```sh
+docker run --rm --init -p 2444:2444 \
+  --mount "type=bind,src=$PWD/hub.yaml,dst=/run/hub.yaml,readonly" \
+  --mount "type=bind,src=$PWD/tls,dst=/run/tls,readonly" \
+  -v scramjet-hub:/var/lib/scramjet "$HUB_IMAGE" --config /run/hub.yaml
+```
+
+Mount credentials read-only and readable by UID 10001; never embed them in an
+image. Configure upstream Manager/CPM registration separately over private
+network paths. The direct Hub route defaults to
+`sth.default.control.scramjet.internal`. Port 8000 is lower-security legacy
+HTTP for local development only, not the public control interface. See
+`docker/sth-iac/README.md` for declarative startup.

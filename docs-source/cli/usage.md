@@ -36,11 +36,7 @@ Resources include: `sequence`, `instance`, `hub`, `topic`, `config`.
 
 ### Targeting a Manager or Hub
 
-By default the CLI connects to `http://localhost:8000`. Override the target URL with `si config set apiUrl <url>`:
-
-```bash
-si config set apiUrl http://manager-prod:8200
-```
+Configure the [Verser2 profile](verser2-cli.md#profile-configuration) before using the public control plane. The Docker Manager's embedded `cpm-manager` uses `space` ingress on 2443; a direct Hub uses `hub` ingress on 2444. Both require deployment CA and client credentials. Select a connected Hub when issuing Hub-scoped commands through the Manager. Without a Verser2 profile, the CLI uses the lower-security legacy HTTP compatibility path; keep it private.
 
 ### Working with Sequences
 
@@ -70,10 +66,11 @@ si instance kill <id>                                 # Force-kill an Instance
 
 ### Managing Hubs
 
-List, inspect, and manage connected Hubs:
+List, inspect, and manage connected Hubs through a Manager profile. Select a Hub before commands that target it; direct Hub profiles cannot perform Manager inventory operations:
 
 ```bash
 si hub list                                           # List all connected Hubs
+si hub use <id>                                       # Select a connected Hub
 si hub info                                           # Inspect the current Hub
 si hub delete <id>                                    # Remove a Hub from the Manager
 ```
@@ -94,34 +91,14 @@ si topic delete my-topic                              # Delete a Topic
 
 ```bash
 si config print                                       # Show current CLI configuration
-si config set apiUrl http://...                       # Set default API URL
+si config set verser2.endpoint "$MANAGER_URL"          # Set native broker endpoint
 ```
 
-> **Note on API version**: The CLI currently supports two transport paths. The default is HTTP(S)/v1 (`/api/v1` route tree). Configure a [Verser2 profile](verser2-cli.md) to use native v2 REST APIs through a Verser2 broker at the MultiManager, Manager, or Hub level (client mTLS credentials are optional). The Verser2 path never falls back to HTTP(S)/v1; commands without a v2 counterpart exit with a deterministic error. Backwards compatibility is maintained for the HTTP(S)/v1 path.
+> **Note on API version**: Verser2 never falls back to HTTP(S)/v1; commands without a v2 counterpart exit with a deterministic error. The compatibility path remains available only for private integration or local development.
 
 ## Verser2 CLI setup
 
-The `si` CLI can connect to a Verser2 broker for native v2 API access. The minimum profile needs only a CA file for server certificate verification. When the ingress requires client authentication, add mTLS credentials.
-
-**Minimal profile (CA only):**
-
-```bash
-si config set verser2.endpoint https://broker.example.com:2444
-si config set verser2.brokerId my-broker
-si config set verser2.ingress.level platform
-si config set verser2.ingress.expectedId mm-1
-si config set verser2.ingress.routeDomain mm-1-default
-si config set verser2.tls.caFile /etc/scramjet/ca.pem
-```
-
-**Add mTLS client credentials if required by the ingress:**
-
-```bash
-si config set verser2.tls.certFile /etc/scramjet/client.pem
-si config set verser2.tls.keyFile /etc/scramjet/client-key.pem
-```
-
-When private key or PFX files are used, they must be owner-only (`chmod 600`) on POSIX systems. Secrets are redacted from `si config print`.
+Use the [complete Manager or direct Hub profile](verser2-cli.md#profile-configuration), including deployment-issued CA, client certificate and key. Match the endpoint hostname to the server certificate SAN. Private key or PFX files must be owner-only (`chmod 600`) on POSIX systems. Secrets are redacted from `si config print`.
 
 See the full [Verser2 CLI setup guide](verser2-cli.md) for:
 - Certificate/key and PKCS#12 credential options and passphrase references

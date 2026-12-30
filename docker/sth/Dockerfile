@@ -1,6 +1,9 @@
+FROM packages AS assembled
+COPY docker/sth/sth.yaml /sth/etc/scramjet/sth.yaml
+
 FROM runtime
-COPY --from=packages --chown=10001:10001 /sth/ /opt/scramjet/
+COPY --from=assembled --chown=10001:10001 /sth/ /opt/scramjet/
 USER 10001:10001
-EXPOSE 8000 8001 2444 2445
+EXPOSE 2444/tcp
 ENTRYPOINT ["/opt/scramjet/node_modules/.bin/scramjet-transform-hub"]
-CMD ["--runtime-adapter=process"]
+CMD ["--config", "/opt/scramjet/etc/scramjet/sth.yaml"]

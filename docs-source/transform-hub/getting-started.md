@@ -35,13 +35,7 @@ For the complete package.json, entrypoint, build/test, archive, and readiness st
 
 ## Start a local Hub
 
-Start a standalone Hub process with default settings:
-
-```bash
-sth
-```
-
-The Hub listens on `http://localhost:8000` by default. You should see log output indicating the Hub has started and is ready to accept Sequences.
+Start a standalone Hub with the [native local Hub configuration](configuration.md#native-local-hub), including its provisioned mTLS credentials. Port `8000` is lower-security legacy HTTP, suitable only for private localhost/development; do not publish it. Configure a [direct Hub Verser2 profile](../cli/verser2-cli.md#profile-configuration) with `hub` ingress and an authorized client certificate, and probe identity and version before deploying. For a Manager profile instead, [select a target Hub before deploying](../sequences/setup-and-run.md#deploystart-terminal) with `si hub list` and `si hub use <id>`.
 
 ## Write a Sequence
 
@@ -78,7 +72,7 @@ si sequence pack hello-sequence.js -o hello-sequence.tar.gz
 
 ## Deploy and run
 
-Deploy the Sequence to the local Hub:
+Deploy the Sequence to the Hub selected by the configured Verser2 profile:
 
 ```bash
 si sequence deploy hello-sequence.tar.gz

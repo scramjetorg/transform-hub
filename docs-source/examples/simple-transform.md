@@ -106,34 +106,15 @@ si sequence pack . -o simple-transform.tar.gz
 
 See the [setup and run guide](../sequences/setup-and-run.md) for the canonical walkthrough.
 
-## Start the Hub
+## Deployment prerequisite
 
-In a separate terminal, start a local Process Adapter Hub in the foreground. Keep this terminal running while you deploy and run the sequence:
-
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 \
-  --sequences-root "$PWD/sequence-store"
-```
-
-## Wait for readiness
-
-In another terminal, wait until the Hub reports that it is ready:
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 ## Deploy and start the sequence
 
 Configure the installed CLI to use your Hub, then deploy the archive with a multiplier of five. Note the instance ID printed by the deploy command:
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence deploy ./simple-transform.tar.gz --config-string '{"multiplier":5}'
 ```
 

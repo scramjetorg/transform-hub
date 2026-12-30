@@ -49,14 +49,15 @@ The deployable sequence project must include a non-empty `exposePath` in `packag
 
 ## External MCP bridge
 
-Your bridge owns MCP protocol handling and calls the sequence HTTP route. Create `bridge/src/bridge.ts` with this code. It validates the requested instance ID against the private route before returning status:
+Your bridge owns MCP protocol handling and calls the sequence HTTP route. Set `SEQUENCE_URL` to the operator-provided private HTTP v2 RPC URL; this HTTP bridge does not connect to a Verser2 broker. Create `bridge/src/bridge.ts` with this code. It validates the requested instance ID against the private route before returning status:
 
 ```typescript
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-const hubUrl = process.env.SEQUENCE_URL ?? "http://127.0.0.1:8000/api/v2/instances/instance-id/rpc/status";
+const hubUrl = process.env.SEQUENCE_URL;
+if (!hubUrl) throw new Error("SEQUENCE_URL is required");
 const server = new McpServer({ name: "job-status-bridge", version: "0.1.0" });
 
 server.registerTool("job_status", {
@@ -141,34 +142,15 @@ npm install
 npm run build
 ```
 
-### Hub terminal
+## Deployment prerequisite
 
-Start the loopback Hub in the foreground with an explicit Process Adapter store:
-
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 --sequences-root "$PWD/sequence-store"
-```
-
-### Readiness terminal
-
-Wait for the Hub's actual readiness response:
-
-```sh
-
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 ### Deploy/start terminal
 
 Deploy the sequence, capture `INSTANCE_ID` from the deploy response, and verify the running instance:
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 INSTANCE_ID=$(si sequence deploy ./job-status.tar.gz | node -e "let s=\"\";process.stdin.on(\"data\",c=>s+=c).on(\"end\",()=>console.log(JSON.parse(s).id))")
 echo "Deployed instance: $INSTANCE_ID"
 si instance info "$INSTANCE_ID"
@@ -180,14 +162,14 @@ si instance info "$INSTANCE_ID"
 
 ### Sequence API and bridge terminal
 
-Once `INSTANCE_ID` is set, request the sequence's `/status` route through the v2 instance RPC envelope, then run the built bridge:
+Once `INSTANCE_ID` is set, set `PRIVATE_HUB_URL` to the operator-provided private HTTP API base URL, request the sequence's `/status` route through the v2 instance RPC envelope, then run the built bridge:
 
 ```sh
 curl --fail --request POST \
-  "http://127.0.0.1:8000/api/v2/instances/$INSTANCE_ID/rpc/status" \
+  "$PRIVATE_HUB_URL/api/v2/instances/$INSTANCE_ID/rpc/status" \
   -H 'content-type: application/json' \
   --data '{"method":"GET","path":"/status","headers":{"accept":"application/json"}}'
-SEQUENCE_URL="http://127.0.0.1:8000/api/v2/instances/$INSTANCE_ID/rpc/status" node dist/bridge.js
+SEQUENCE_URL="$PRIVATE_HUB_URL/api/v2/instances/$INSTANCE_ID/rpc/status" node dist/bridge.js
 ```
 
 The Process Adapter runs the sequence as a Hub child process without container isolation and stops it when the Hub shuts down. With a Manager, connect the Hub using your deployment's verified Manager/verser2 configuration, then target the Manager with the CLI; the Manager routes sequence operations but does not replace the adapter or change your bridge's security responsibilities.

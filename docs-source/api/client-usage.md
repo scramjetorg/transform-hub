@@ -6,7 +6,7 @@ title: API client usage
 
 # API client usage
 
-Transform Hub exposes HTTP APIs at the Hub and Manager levels. This page covers the current **v2 API** surface via the `@scramjet/rest-api2` package.
+Transform Hub exposes v2 API contracts at the Hub and Manager levels. For public control, use native Verser2 over TLS with the [Manager or direct Hub profile](../cli/verser2-cli.md#profile-configuration). This page covers the contracts and client helpers in `@scramjet/rest-api2`.
 
 > The legacy v1 API (via `@scramjet/api-client` and the `/api/v1` route tree) remains supported for backwards compatibility. See the [legacy v1 API client documentation](legacy/v1-api-client.md) if you are using the v1 client.
 
@@ -37,13 +37,13 @@ Standalone docs site or server generation from rest-api2 route definitions is a 
 
 ### Basic usage
 
-The rest-api2 client is transport-agnostic. Create a client with a manifest and a transport:
+The rest-api2 client is transport-agnostic. The following HTTP examples are for an explicitly provisioned **private** REST integration only, not the public Verser2 listener. Set `PRIVATE_REST_URL` to the appropriate private API base URL supplied by the deployment. Do not expose legacy HTTP or substitute the Verser2 endpoint; plain HTTP clients cannot speak Verser2. Select the corresponding root, space or Hub API surface for each example.
 
 ```typescript
 import { RestAPI2Routes, createHttpClientTransport, createRestAPI2Client } from "@scramjet/rest-api2";
 
 const manifest = RestAPI2Routes.root.router("/api/v2").collect({ expandResolvers: true });
-const transport = createHttpClientTransport({ baseUrl: "http://localhost:8000", fetch });
+const transport = createHttpClientTransport({ baseUrl: process.env.PRIVATE_REST_URL!, fetch });
 const client = createRestAPI2Client({
   manifest,
   transport,
@@ -57,7 +57,7 @@ const health = await client.request({ operationId: "GET /api/v2/health" });
 ```typescript
 import { createHttpClientTransport, createRootClient } from "@scramjet/rest-api2";
 
-const transport = createHttpClientTransport({ baseUrl: "http://localhost:8000", fetch });
+const transport = createHttpClientTransport({ baseUrl: process.env.PRIVATE_REST_URL!, fetch });
 const root = createRootClient({ transport });
 
 // Root-level operations
@@ -91,11 +91,11 @@ const output = await hub.instance(started.body.result?.instance.id ?? "instance-
 `sendSequence`, `startSequence`, `output`, `input`, `logs`, and `health` are representative
 typed operations. Check the generated reference for the exact response envelope and use the
 stream body rather than assuming that every response is JSON. `rpc` is an opaque instance route,
-so call it as an HTTP request when an exposed instance endpoint is required:
+so this private REST example calls it as an HTTP request when an exposed instance endpoint is required. The application endpoint is owned and secured separately from the control plane:
 
 ```bash
 curl --fail --request POST \
-  'http://manager.example/api/v2/spaces/space-1/hubs/hub-2/instances/instance-7/rpc/status' \
+  "$PRIVATE_REST_URL/api/v2/spaces/space-1/hubs/hub-2/instances/instance-7/rpc/status" \
   -H 'content-type: application/json' \
   --data '{"method":"GET","path":"/status","headers":{"accept":"application/json"}}'
 ```
@@ -134,7 +134,7 @@ The Hub client exposes a snapshot-and-change watch for `sequence`, `instance`, `
 import { HubWatchError, createHubClient, createHttpClientTransport } from "@scramjet/rest-api2";
 
 const hub = createHubClient({
-  transport: createHttpClientTransport({ baseUrl: "http://localhost:8000", fetch }),
+  transport: createHttpClientTransport({ baseUrl: process.env.PRIVATE_REST_URL!, fetch }),
   basePath: "/api/v2",
 });
 const controller = new AbortController();
@@ -211,8 +211,8 @@ The API clients expose Hub and Manager/Space operations. MCP is an external inte
 
 ### Transport options
 
-- **HTTP transport** — standard HTTP client for REST API access.
-- **Verser2 transport** — experimental transport using the verser2 protocol for Hub-to-Manager communication.
+- **HTTP transport** — standard HTTP client for private REST API access; not a Verser2 client.
+- **Verser2 transport** — experimental native transport for v2 contracts over Verser2. The CLI profile handles TLS credentials, routing and identity verification for operator access.
 
 See the generated curated reference for full type signatures and transport configuration.
 
@@ -222,7 +222,7 @@ See the generated curated reference for full type signatures and transport confi
 |----------|-------------|
 | `@scramjet/rest-api2` (v2) | New projects, type-safe client development |
 | `@scramjet/api-client` (v1) | Existing deployments using the legacy API |
-| Direct HTTP calls | Scripting, quick tests, non-Node.js environments |
+| Direct HTTP calls | Private REST integrations and local compatibility testing; not the public Verser2 listener |
 
 ## Legacy v1 API
 

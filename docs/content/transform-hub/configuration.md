@@ -13,18 +13,12 @@ The Hub process accepts configuration through command-line flags, environment va
 
 ## Command-line flags
 
-Start the Hub with common options:
-
-```bash
-sth \
-  --port 8000 \
-  --hostname ::
-```
+For a complete local startup, use the [native local Hub example](#native-local-hub).
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--port` | `8000` | Hub API HTTP port |
-| `--hostname` | `::` | Bind address (all interfaces) |
+| `--port` | `8000` | Lower-security legacy Hub HTTP API port, for private localhost/development only |
+| `--hostname` | `::` | Bind address (all interfaces); explicitly bind loopback for private development |
 | `--runtime-adapter` | `detect` | Adapter type: `detect`, `process`, `docker`, or `kubernetes` |
 | `--config` | — | Path to configuration file |
 
@@ -39,15 +33,45 @@ Pass configuration files explicitly with `--config`.
 
 ## Configuration file
 
-The Hub reads a JSON or YAML configuration file when started with `--config`. The file top-level keys mirror the flag names:
+The Hub reads a JSON or YAML configuration file when started with `--config`. Some settings are nested; for example:
 
 ```json
 {
-  "port": 8000,
-  "hostname": "0.0.0.0",
+  "host": { "hostname": "127.0.0.1" },
   "runtimeAdapter": "detect"
 }
 ```
+
+## Native local Hub
+
+Provision a server certificate and key, a server CA, and a client-auth CA at the paths below. The server certificate must include `127.0.0.1` in its SAN; authorize the CLI client certificate with the client-auth CA. Keep private keys readable only by the appropriate operator. Save this as `hub.yaml`:
+
+```yaml
+runtimeAdapter: process
+host:
+  hostname: 127.0.0.1
+verser2:
+  controlIngress:
+    enabled: true
+    caFile: /etc/scramjet/tls/server-ca.pem
+    host:
+      bindHost: 127.0.0.1
+      bindPort: 2444
+      publicUrl: https://127.0.0.1:2444
+      tls:
+        certFile: /etc/scramjet/tls/server.pem
+        keyFile: /etc/scramjet/tls/server-key.pem
+        clientAuthCaFile: /etc/scramjet/tls/client-ca.pem
+        mtlsRequired: true
+```
+
+Adjust the file paths to the provisioned credentials, then start the Hub:
+
+```bash
+sth --config ./hub.yaml
+```
+
+Configure a [direct Hub CLI profile](../cli/verser2-cli.md#profile-configuration) with the server CA and authorized client certificate and key. For remote access, use an appropriate bind address, reachable public URL, and matching server certificate instead of loopback.
 
 ## Adapter configuration
 
@@ -58,6 +82,30 @@ Each [adapter](../deployment/process-adapter.md) has additional configuration op
 - **Kubernetes adapter**: `kubeConfigPath`, `namespace`, `defaultImage`
 
 Set these under the `adapter` key in the configuration file or pass them as Hub startup options. See the [deployment documentation](../deployment/process-adapter.md) for adapter-specific guidance.
+
+## Runner shutdown grace
+
+The Hub can pass `SCRAMJET_RUNNER_SHUTDOWN_GRACE_MS` to newly launched outer Runner processes through the existing `runnerEnvs` setting. The default is `100` milliseconds. For example, set it in the Hub configuration file:
+
+```json
+{
+  "runnerEnvs": {
+    "SCRAMJET_RUNNER_SHUTDOWN_GRACE_MS": "100"
+  }
+}
+```
+
+Or disable the added grace for newly launched runners with the existing Hub option:
+
+```bash
+sth --config ./hub.yaml --runner-envs "SCRAMJET_RUNNER_SHUTDOWN_GRACE_MS=0"
+```
+
+The value is a trimmed decimal nonnegative integer in milliseconds, from `0` through `2147483647`; leading zeroes are accepted. An explicitly blank value, negative or fractional number, exponent or hexadecimal notation, or a value outside that range is invalid and causes the newly launched Runner's startup to fail with invalid-environment exit code `20`. The raw invalid value is not logged. A value of `0` disables the added grace without scheduling a timer.
+
+After the child reaches `READY`, the grace gives the outer Runner a bounded opportunity to continue forwarding child stderr before its existing transport disconnect for eligible natural completion (`0`) or an unframed execution failure (translated exit code `23`). It is a forwarding-time allowance, not confirmation that output was delivered or acknowledged. Startup failures, signals, and hard shutdowns do not receive the grace. A child `SEQUENCE_STOPPED` frame is excluded, including outcomes from `context.end()` or `destroy()`; because some framed Node/Bun execution errors use that same frame, they are conservatively excluded as well. A later STOP or KILL interrupts a pending grace; existing shutdown deadlines and retention behavior are unchanged. This applies to newly launched outer runners and is not a live per-instance override.
+
+Pass the setting through `runnerEnvs`; a bare environment export beside the Hub process is not universally forwarded to launched processes. In process-adapter development mode, an inherited environment value can override the configured `runnerEnvs` value.
 
 ## Logging
 
@@ -84,9 +132,9 @@ Important configuration areas include:
 
 ### Local port topology
 
-Manager and MultiManager primary Verser hosts use port `2443`. Their optional mTLS control ingress uses `2444`; the Hub's local runner Host uses `2445` by default. This allows a local Manager (or MultiManager) and Hub to run together when the control ingress is explicitly enabled. Existing Hub configurations that explicitly set the runner Host bind port or public URL to `2444` remain valid: when paired with the otherwise default Hub control ingress, the Hub automatically moves that ingress to `2446` and keeps mTLS enabled. Only the default changed.
+The Docker MultiManager's primary Verser2 listener uses port `2443` and serves the embedded Manager `cpm-manager` as a `space` ingress. Direct Hub control uses port `2444` and `hub` ingress; the Hub's local runner Host uses `2445` by default. Both Docker control listeners require mTLS. See [CLI profiles](../cli/verser2-cli.md#profile-configuration) for route and identity settings.
 
-In production, verser2 connectivity requires TLS. mTLS is configurable for additional mutual authentication. The authoritative option descriptors and environment mappings live in `packages/config/src/verser2-config.ts`, and the effective config schema is emitted under `schemas/`.
+Use the deployment's CA and authorized client certificate and key; the server certificate SAN must match the endpoint hostname. The authoritative option descriptors and environment mappings live in `packages/config/src/verser2-config.ts`, and the effective config schema is emitted under `schemas/`.
 
 For the separate, controlled-deployment CSR enrollment helper, see [Controlled CSR enrollment](../manager/csr-enrollment.md). It is disabled by default and is not a production PKI or automated certificate-lifecycle system.
 
@@ -104,8 +152,9 @@ deployment identifiers; replace them consistently if you use a different sequenc
 
 Place the packaged sequence at `./sequence-store/status-service` next to these files. The
 directory must contain the normal stored-sequence files, including its runtime metadata.
-This example contains no credentials: pass secrets through the environment or
-an application-owned secret store instead of either YAML file.
+Choose a compatible IaC image and export its reference as `STH_IAC_IMAGE`. This
+example contains no credentials: pass secrets through the environment or an
+application-owned secret store instead of either YAML file.
 
 ```yaml
 # sth.yaml
@@ -114,8 +163,7 @@ identifyExisting: true
 sequencesRoot: /var/lib/scramjet/sequences
 startupConfig: /etc/scramjet/startup-config.yaml
 host:
-  hostname: 0.0.0.0
-  port: 8000
+  hostname: 127.0.0.1
 timings:
   startupTimeout: 30000
 ```
@@ -135,40 +183,22 @@ sequences:
 # compose.yaml
 services:
   hub:
-    image: scramjetorg/sth:0.28.1
-    command: ["scramjet-transform-hub", "--config", "/etc/scramjet/sth.yaml"]
-    ports:
-      - "127.0.0.1:8000:8000"
+    image: ${STH_IAC_IMAGE:?Set STH_IAC_IMAGE to a compatible IaC image}
+    command: ["--config", "/etc/scramjet/sth.yaml"]
     networks:
       - hub-internal
     volumes:
       - ./sth.yaml:/etc/scramjet/sth.yaml:ro
       - ./startup-config.yaml:/etc/scramjet/startup-config.yaml:ro
       - ./sequence-store:/var/lib/scramjet/sequences:ro
-    healthcheck:
-      test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8000/api/v1/status >/dev/null"]
-      interval: 2s
-      timeout: 2s
-      retries: 30
 networks:
   hub-internal:
     internal: true
 ```
 
-Start the one service with `docker compose -f compose.yaml up -d`, then poll the readiness
-field rather than sleeping for a presumed startup duration. This bounded loop exits as soon
-as the Hub reports ready (and fails after 60 seconds):
+Start the service with `docker compose -f compose.yaml up -d`. This private autostart example does not publish a control port. For external control, configure and publish the mTLS direct Hub ingress as described in [Docker Compose](../manager/docker-compose.md), then probe its identity and health with `si`. Poll readiness rather than relying on a fixed sleep.
 
-```bash
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
-
-The healthcheck only proves that the HTTP endpoint responds; the explicit `ready` poll is the
-startup contract for callers. This is a process-adapter example and does not require the
+This is a process-adapter example and does not require the
 Docker socket. It also does not define sequence storage, secret management, authentication,
 or tunnel/MCP ownership for production deployments.
 
@@ -176,14 +206,14 @@ For the authoritative configuration schema, refer to the generated curated refer
 
 The file-loaded sequence example is intentionally separate from the MCP boundary. STH owns sequence startup, readiness, and the exposed sequence route; an external MCP bridge owns MCP authentication, authorization, public ingress, and any private-network or tunnel lifecycle. STH does not provide a generic MCP gateway.
 
-The published port is loopback-only and the Compose network is internal by default. Add a separately secured reverse proxy or tunnel only when its authentication, authorization, ingress, and lifecycle are owned outside STH. Keep the binding off `0.0.0.0` unless the external MCP client's secured ingress is configured separately.
+The Compose network is internal by default. Application-owned endpoints are separate from the control ingress; their authentication, authorization, ingress, and tunnel lifecycle must be managed by the application deployment.
 
 ## Hub identification
 
 Each Hub should have a unique identity for Manager coordination:
 
 - `--id` — explicit Hub identifier (auto-generated if omitted)
-- `--cpm-url` — CPM/Manager URL for the legacy registration flow (requires `--cpm-id`)
+- `--cpm-url` — deployment-supplied private CPM registration URL (requires `--cpm-id`); this is not a Verser2 endpoint
 
 When `--cpm-url` is set together with `--cpm-id`, the Hub attempts the legacy Manager registration flow on startup. Current production deployments should also review `--verser2-host-url` and verser2 TLS/mTLS configuration in the [connecting Hubs guide](../manager/connecting-hubs.md).
 

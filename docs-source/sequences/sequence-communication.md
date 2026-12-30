@@ -46,11 +46,12 @@ export async function request(this: Context) {
 An exposed instance endpoint is reached through the instance RPC route. The v2 `RpcRequest` shape
 contains (`method`, `path`, optional `headers` and `body`) and the `RpcResponse` shape returns
 `status`, `headers`, and an optional `body`; use the Manager/Space-prefixed route when the instance
-belongs to another Hub:
+belongs to another Hub. This `curl` example requires an operator-provided private HTTP
+compatibility API base URL in `PRIVATE_MANAGER_URL`; it does not connect to Verser2:
 
 ```bash
 curl --fail --request POST \
-  'http://manager.example/api/v2/spaces/space-1/hubs/hub-2/instances/instance-7/rpc/health' \
+  "$PRIVATE_MANAGER_URL/api/v2/spaces/space-1/hubs/hub-2/instances/instance-7/rpc/health" \
   -H 'content-type: application/json' \
   --data '{"method":"GET","path":"/health"}'
 ```

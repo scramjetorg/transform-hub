@@ -140,7 +140,7 @@ For Docker, Kubernetes, or a remote Hub, configure the selected environment's po
 ## Build and run with the Process Adapter
 
 Follow the canonical [Set up and run an installed Sequence](../sequences/setup-and-run.md) guide.
-This example uses Hub API port `8000` on `127.0.0.1` and a separate `sequence-store/` directory.
+Use a Process Adapter Hub with storage separate from the Sequence projects.
 
 ### Probe package terminal
 
@@ -168,28 +168,13 @@ cd ..
 si sequence pack ./dashboard-sequence -o customer-site-dashboard.tar.gz
 ```
 
-### Foreground Hub terminal
+## Deployment prerequisite
 
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 \
-  --sequences-root "$PWD/sequence-store"
-```
-
-### Readiness terminal
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 ### Deploy/start terminal
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence send ./customer-site-dashboard.tar.gz
 si sequence start <dashboard-sequence-id> \
   --input-topic customer-site-probes \
@@ -226,7 +211,7 @@ si instance info <dashboard-instance-id>
 si instance log <probe-instance-id>
 ```
 
-The v2 stream endpoint is `POST /api/v2/topics/:name/stream`. In the probe, `createTopic.post` and `topicWrite.post` use that Hub-scoped topic model. Poll the readiness endpoint above instead of relying on a fixed delay before deployment.
+The v2 stream endpoint is `POST /api/v2/topics/:name/stream`. In the probe, `createTopic.post` and `topicWrite.post` use that Hub-scoped topic model. Confirm deployment readiness before deployment instead of relying on a fixed delay.
 
 ## What this demonstrates
 

@@ -62,36 +62,15 @@ npm install --production
 si sequence pack . -o app-context-health.tar.gz
 ```
 
-## Start the Hub
+## Deployment prerequisite
 
-Keep this terminal in the foreground while you deploy and observe the sequence.
-
-### Foreground Hub terminal
-
-```sh
-mkdir -p sequence-store
-sth --runtime-adapter process --hostname 127.0.0.1 --port 8000 \
-  --sequences-root "$PWD/sequence-store"
-```
-
-The Process Adapter runs the selected runner as a Hub child process. It does not isolate CPU, memory, filesystem, process namespace, or networking, and the Hub stops child runners when it stops.
-
-### Readiness terminal
-
-```sh
-timeout 60s sh -c '
-  until curl --fail --silent http://127.0.0.1:8000/api/v1/status |
-    node -e "let s=\"\"; process.stdin.on(\"data\", c => s += c).on(\"end\", () => process.exit(JSON.parse(s).ready === true ? 0 : 1))";
-  do :; done
-'
-```
+Use a running authenticated Verser2 deployment with a Process Adapter Hub and configure [Verser2 CLI access](../cli/verser2-cli.md) for its reachable endpoint and credentials. Confirm deployment readiness using your operator’s procedure before running the commands below. The Process Adapter runs child runners on the Hub host without container isolation.
 
 ## Deploy and observe
 
 ### Deploy/start terminal
 
 ```sh
-si config set apiUrl http://127.0.0.1:8000
 si sequence deploy ./app-context-health.tar.gz
 # Or upload and start separately:
 si sequence send ./app-context-health.tar.gz
@@ -110,7 +89,7 @@ Inspect the Hub status for `ready: true`, the `probe ready` log, a healthy monit
 
 ## Local verification (optional)
 
-Run the packaging, foreground Hub, readiness, deployment, and observation commands only when you have the Node package and the `sth` and `si` CLIs installed locally. Use Python with a Python-capable Host or configured Python runner image, and Bun with the Process Adapter or a configured Docker/Kubernetes Bun runner image; this Node-only walkthrough does not validate those hosted runtimes.
+Run the packaging, deployment, and observation commands only when you have the Node package, `si`, and access to the prepared deployment. Use Python with a Python-capable Host or configured Python runner image, and Bun with the Process Adapter or a configured Docker/Kubernetes Bun runner image; this Node-only walkthrough does not validate those hosted runtimes.
 
 ## What this demonstrates
 

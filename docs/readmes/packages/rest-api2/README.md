@@ -20,6 +20,8 @@ For existing integrations using the legacy v1 API, see [@scramjet/api-client](..
 
 ## Quick start
 
+This HTTP transport example requires a private HTTP API base URL supplied by the operator; it does not connect to a Verser2 broker. For public CLI access, see [Verser2 profile setup](https://github.com/scramjetorg/transform-hub/blob/HEAD/docs-source/cli/verser2-cli.md).
+
 ```typescript
 import {
   RestAPI2Routes,
@@ -33,7 +35,7 @@ const manifest = RestAPI2Routes.root
   .collect({ expandResolvers: true });
 
 const transport = createHttpClientTransport({
-  baseUrl: "http://localhost:8000",
+  baseUrl: process.env.PRIVATE_API_URL!,
   fetch
 });
 

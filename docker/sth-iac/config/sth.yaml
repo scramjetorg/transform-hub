@@ -3,5 +3,13 @@ identifyExisting: true
 sequencesRoot: /opt/sequence-store
 startupConfig: /etc/scramjet/startup-config.yaml
 host:
-  hostname: 0.0.0.0
+  hostname: 127.0.0.1
   port: 8000
+verser2:
+  controlIngress:
+    enabled: true
+    host:
+      bindHost: 0.0.0.0
+      bindPort: 2444
+      tls:
+        mtlsRequired: true

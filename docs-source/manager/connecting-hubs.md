@@ -6,8 +6,6 @@ title: Connecting Hubs to a Manager
 
 # Connecting Hubs to a Manager
 
-> **⚠️ Needs review**: This page documents the v1-era CPM/HTTP registration flow. TLS/mTLS configuration and verser2 enrollment details are incomplete. For production deployments, consult the Manager configuration schema and generated reference for the authoritative up-to-date connection parameters.
-
 A Hub connects to a Manager so the Manager can route lifecycle/API commands, aggregate status, and broker live topic/service-discovery streams. This page covers Hub registration and connection management.
 
 ## Connection topology
@@ -30,7 +28,7 @@ flowchart LR
 
 The Hub's local verser2 host carries the Manager connection; a Runner does not connect directly to the Manager. The Manager API/router control path is separate from the Manager topic multiplexer live-stream path shown above. Topic streams are not persisted or replayable, and the Manager does not establish direct Sequence-to-Sequence network connections.
 
-In production, verser2 connectivity requires TLS. mTLS is configurable for mutual authentication. See the [Transform Hub configuration](../transform-hub/configuration.md) for verser2-related settings and the generated curated reference for exact type definitions.
+The Docker Manager's primary Verser2 listener requires TLS and client certificates. Provision deployment-issued trust and identity for Hub peers, including a server certificate whose SAN matches the reachable Manager hostname. See [Transform Hub configuration](../transform-hub/configuration.md) and the generated reference for the exact peer settings.
 
 ## Controlled CSR enrollment
 
@@ -42,15 +40,15 @@ See [Controlled CSR enrollment](csr-enrollment.md) for the complete API, configu
 
 ## Legacy automatic registration
 
-The v1-era CPM registration flow requires both a CPM identifier and the CPM/Manager URL:
+The v1-era CPM registration flow requires both a CPM identifier and a deployment-supplied **private** CPM registration URL. This URL is not the Verser2 endpoint. Configure both independently, including deployment-specific peer identity and TLS settings; the following is a fragment, not a complete TLS configuration:
 
 ```bash
 sth --cpm-id production-node-1 \
-  --cpm-url http://manager-host:8200 \
-  --verser2-host-url https://manager-host:2443
+  --cpm-url "$PRIVATE_CPM_URL" \
+  --verser2-host-url "$MANAGER_URL"
 ```
 
-The Hub sends a registration request on startup and uses the verser2 host URL for transport connectivity. This remains available for backwards compatibility, but production setups must also configure TLS trust and, where required, client certificates for mTLS.
+The Hub sends a registration request on startup and uses the Verser2 host URL for transport connectivity. Supply the Manager URL on port 2443, server CA, authorized client certificate and key, and peer configuration as required by the deployment. Never publish the legacy Manager REST endpoint to make registration work.
 
 ## Manual registration
 
@@ -58,7 +56,7 @@ If a Hub is already running, use the Manager API route documented by the active 
 
 ## Managing registered Hubs
 
-List all registered Hubs:
+First configure the [Manager Verser2 profile](../cli/verser2-cli.md#profile-configuration) and probe its identity. List registered Hubs:
 
 ```bash
 si hub list
@@ -78,14 +76,7 @@ si hub delete <hub-id>
 
 ## Hub identity
 
-Each Hub should have a stable Hub identifier for operations and, when using legacy CPM registration, a CPM registration identifier:
-
-```bash
-sth --id production-hub-1 \
-  --cpm-id production-node-1 \
-  --cpm-url http://manager:8200 \
-  --verser2-host-url https://manager:2443
-```
+Each Hub should have a stable Hub identifier for operations and, when using legacy CPM registration, a CPM registration identifier. Set `--id` and use the private CPM and Verser2 settings described above.
 
 If no Hub ID is provided, the Hub generates a random one. Using explicit IDs makes it easier to identify Hubs in the Manager's registry.
 
@@ -98,13 +89,7 @@ If no Hub ID is provided, the Hub generates a random one. Using explicit IDs mak
 
 ## MultiManager considerations
 
-In a [MultiManager](overview.md#multimanager) setup, Hubs should be configured with the Manager/MultiManager connection endpoint and TLS policy:
-
-```bash
-sth --cpm-id production-node-1 \
-  --cpm-url http://manager-a:8200 \
-  --verser2-host-url https://manager-a:2443
-```
+In a [MultiManager](overview.md#multimanager) setup, Hubs should be configured with the Manager/MultiManager Verser2 endpoint and TLS policy, plus a separate private CPM registration URL when required.
 
 Enrollment and lifecycle behavior depends on the deployed Manager/MultiManager configuration and should be reviewed with the generated config schema and verser2 settings. This documentation makes no automatic Hub-redirection, HA, or failover claim.
 

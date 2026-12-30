@@ -1,0 +1,11 @@
+runtimeAdapter: process
+host:
+  hostname: 127.0.0.1
+verser2:
+  controlIngress:
+    enabled: true
+    host:
+      bindHost: 0.0.0.0
+      bindPort: 2444
+      tls:
+        mtlsRequired: true

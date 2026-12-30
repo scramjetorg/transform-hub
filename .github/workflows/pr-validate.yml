@@ -143,7 +143,7 @@ jobs:
       - name: Build all candidate outputs locally
         env:
           CANDIDATE: ${{ runner.temp }}/oci-bundle
-        run: docker buildx bake -f docker/docker-bake.hcl matrix --load
+        run: docker buildx bake -f docker/docker-bake.hcl matrix --load --allow=fs.read="$CANDIDATE"
       - name: Smoke final images and check exports
         run: |
           set -euo pipefail
@@ -152,6 +152,12 @@ jobs:
             for app in si multi-manager sth sth-iac; do
               image="scramjet-$app:$variant"
               test "$(docker image inspect --format '{{.Config.User}}' "$image")" = '10001:10001'
+              case "$app" in
+                si) expected_ports='' ;;
+                multi-manager) expected_ports='2443/tcp' ;;
+                sth|sth-iac) expected_ports='2444/tcp' ;;
+              esac
+              test "$(docker image inspect --format '{{range $port, $_ := .Config.ExposedPorts}}{{$port}}{{"\n"}}{{end}}' "$image")" = "$expected_ports"
               docker run --rm "$image" --help
             done
           done

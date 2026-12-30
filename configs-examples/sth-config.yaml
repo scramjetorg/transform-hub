@@ -1,8 +1,21 @@
 host:
-  hostname: '0.0.0.0'
+  hostname: '127.0.0.1'
   port: 8000
   instancesServerPort: 8001
   id: 'sth-1'
+verser2:
+  controlIngress:
+    enabled: true
+    caFile: /run/tls/server-ca.pem
+    host:
+      bindHost: 0.0.0.0
+      bindPort: 2444
+      publicUrl: https://hub.example.com:2444
+      tls:
+        certFile: /run/tls/server.pem
+        keyFile: /run/tls/server-key.pem
+        clientAuthCaFile: /run/tls/client-ca.pem
+        mtlsRequired: true
 timings:
   instanceLifetimeExtensionDelay: 10000
 platform:
