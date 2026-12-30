@@ -1,5 +1,14 @@
 # SI command-line client
 
+Choose an operator-supplied verified SI candidate digest for `linux/amd64`.
+Debian is the default; Debian slim and Alpine are separate variants. No
+candidate repository or stable availability is assumed.
+
+```sh
+SI_IMAGE='<repository>@sha256:<verified-digest>'
+docker pull --platform linux/amd64 "$SI_IMAGE"
+```
+
 SI runs one command at a time as UID/GID 10001. Mount a writable volume at
 `/var/lib/si` to reuse a profile, and mount TLS files read-only at `/run/tls`.
 The client key must be a regular file owned by UID 10001 with mode 0600 or
@@ -34,7 +43,7 @@ Use a fresh, writable volume for this profile, with ownership suitable for UID
 
 ```sh
 SI_VOLUME=scramjet-si-manager
-si_docker() { docker run --rm --network "$SI_NETWORK" -v "$SI_VOLUME:/var/lib/si" --mount "type=bind,src=$PWD/tls,dst=/run/tls,readonly" "$SI_IMAGE" "$@"; }
+si_docker() { docker run --rm --platform linux/amd64 --network "$SI_NETWORK" -v "$SI_VOLUME:/var/lib/si" --mount "type=bind,src=$PWD/tls,dst=/run/tls,readonly" "$SI_IMAGE" "$@"; }
 si_docker config set verser2.endpoint "$MANAGER_URL"
 si_docker config set verser2.brokerId si.operator.broker
 si_docker config set verser2.ingress.level space
@@ -67,3 +76,5 @@ si_docker hub version
 The primary MultiManager listener provides the embedded Manager's
 `space` route, not a root `platform` route. See `docker/sth/README.md` and
 `docker/multi-manager/README.md` for server setup.
+See [SI usage](https://github.com/scramjetorg/transform-hub/blob/devel/docs-source/cli/usage.md)
+and [Hub image](https://github.com/scramjetorg/transform-hub/blob/devel/docker/sth/README.md).

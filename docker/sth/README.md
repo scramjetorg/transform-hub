@@ -1,5 +1,15 @@
 # Blank Transform Hub
 
+Select an operator-supplied, verified candidate digest for this application;
+no registry reference or stable release is assumed here. Candidates target
+`linux/amd64`: Debian is the default, with separate Debian slim and Alpine
+variants. Use the digest of the intended variant.
+
+```sh
+HUB_IMAGE='<repository>@sha256:<verified-digest>'
+docker pull --platform linux/amd64 "$HUB_IMAGE"
+```
+
 The blank Hub runs as UID/GID 10001 with the process adapter and no startup
 manifest. Node process sequences are the initial target; Python and Bun are not
 supported by this image. Persist `/var/lib/scramjet` with suitable ownership.
@@ -31,7 +41,7 @@ verser2:
 ```
 
 ```sh
-docker run --rm --init -p 2444:2444 \
+docker run --rm --init --platform linux/amd64 -p 127.0.0.1:2444:2444 \
   --mount "type=bind,src=$PWD/hub.yaml,dst=/run/hub.yaml,readonly" \
   --mount "type=bind,src=$PWD/tls,dst=/run/tls,readonly" \
   -v scramjet-hub:/var/lib/scramjet "$HUB_IMAGE" --config /run/hub.yaml
@@ -43,3 +53,6 @@ network paths. The direct Hub route defaults to
 `sth.default.control.scramjet.internal`. Port 8000 is lower-security legacy
 HTTP for local development only, not the public control interface. See
 `docker/sth-iac/README.md` for declarative startup.
+The `-p` above is an explicit host-loopback opt-in; omit it if clients use a
+private Docker network. See [Hub configuration](https://github.com/scramjetorg/transform-hub/blob/devel/docs-source/transform-hub/configuration.md)
+and [IaC image](https://github.com/scramjetorg/transform-hub/blob/devel/docker/sth-iac/README.md).
