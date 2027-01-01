@@ -70,7 +70,9 @@ test("root build handoffs use the repository npm binary", (t) => {
 	t.true(scripts.build.startsWith("./node_modules/.bin/npm run build:all"));
 	t.true(scripts["build:all"].includes("./node_modules/.bin/npm run build:packages"));
 	t.true(scripts["build:all"].includes("./node_modules/.bin/npm run build:docker"));
-	t.true(scripts["build:docker"].startsWith("./node_modules/.bin/npm run build:docker:stage-runner"));
+	t.is(scripts["build:docker"], "node scripts/build-docker-apps.js --with-runners");
+	t.is(scripts["build:docker:runners"], "scripts/run-script.js -w runners -j 1 build:docker");
+	t.is(scripts["build:runner-images"], "scripts/run-script.js -v -w packages export:docker");
 });
 
 test("pre-pack rewrites tsx source shebangs to node in packaged output", async t => {

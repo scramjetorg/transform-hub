@@ -1,0 +1,22 @@
+services:
+  manager:
+    image: ${MM_IMAGE:?Set MM_IMAGE to a verified image}
+    platform: linux/amd64
+    init: true
+    command: ["--config", "/run/config/manager.json"]
+    volumes:
+      - ./manager.json:/run/config/manager.json:ro
+      - ./manager-tls:/run/tls:ro
+      - manager-data:/var/lib/scramjet
+  hub:
+    image: ${HUB_IMAGE:?Set HUB_IMAGE to a verified image}
+    platform: linux/amd64
+    init: true
+    command: ["--config", "/run/config/hub.yaml"]
+    volumes:
+      - ./hub.yaml:/run/config/hub.yaml:ro
+      - ./hub-tls:/run/tls:ro
+      - hub-data:/var/lib/scramjet
+volumes:
+  manager-data:
+  hub-data:

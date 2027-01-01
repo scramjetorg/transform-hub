@@ -1449,11 +1449,13 @@ test("Docker build contracts use current prepacked package layouts", (t) => {
 	t.true(multiManagerDockerfile.includes("COPY ./dist ./dist"));
 	t.false(multiManagerDockerfile.includes("cpm/packages"));
 
-	const multiManagerPkg = JSON.parse(readFileSync(
-		path.resolve(__dirname, "../../packages/multi-manager/package.json"), "utf8"
-	));
-	t.true(multiManagerPkg.scripts["prebuild:docker"].includes("packages/multi-manager"));
-	t.true(multiManagerPkg.scripts["build:docker"].endsWith("-f Dockerfile ../.."));
+	for (const name of ["sth", "multi-manager"]) {
+		const manifest = JSON.parse(readFileSync(
+			path.resolve(__dirname, `../../packages/${name}/package.json`), "utf8"
+		));
+		t.is(manifest.scripts["build:docker"], `node ../../scripts/build-docker-apps.js ${name}`);
+		t.false(Object.hasOwn(manifest.scripts, "prebuild:docker"));
+	}
 });
 
 test("resolveRunnerPythonRoot falls back to local paths when not installed", (t) => {
