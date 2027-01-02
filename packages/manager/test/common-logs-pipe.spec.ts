@@ -1,6 +1,53 @@
 import test from "ava";
 import { CommonLogsPipe } from "../src/lib/common-logs-pipe";
 import { PassThrough, Writable } from "stream";
+import { StringStream } from "scramjet";
+
+test("CommonLogsPipe aggregates parsed controller log records with v4 string conversion", async t => {
+    const clp = new CommonLogsPipe(1000);
+    const source = new PassThrough();
+    const parsed = StringStream.from(source).JSONParse();
+    const out = clp.getOut();
+    let result = "";
+    out.on("data", chunk => { result += chunk.toString(); });
+    clp.addInStream("host", parsed);
+    source.end('{"level":"INFO","message":"hello"}\n{"level":"WARN","message":"world"}\n');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    t.is(result, "host: [object Object][object Object]\n");
+    out.destroy();
+});
+
+test("CommonLogsPipe ignores input errors without ending aggregation", async t => {
+    const clp = new CommonLogsPipe(1000);
+    const broken = new PassThrough({ objectMode: true });
+    const healthy = new PassThrough();
+    const out = clp.getOut();
+    let result = "";
+    out.on("data", chunk => { result += chunk.toString(); });
+    clp.addInStream("broken", broken);
+    clp.addInStream("healthy", healthy);
+    broken.destroy(new Error("input failed"));
+    healthy.end("still running\n");
+    await new Promise(resolve => setTimeout(resolve, 50));
+    t.is(result, "healthy: still running\n");
+    out.destroy();
+});
+
+test("CommonLogsPipe preserves split UTF-8 and source encoding", async t => {
+    const clp = new CommonLogsPipe(1000);
+    const source = new PassThrough();
+    const out = clp.getOut();
+    let result = "";
+    out.on("data", chunk => { result += chunk.toString(); });
+    clp.addInStream("host", source);
+    const bytes = Buffer.from("café\nnext\n");
+    source.write(bytes.subarray(0, 4));
+    source.end(bytes.subarray(4));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    t.is(result, "host: café\nhost: next\n");
+    t.is(source.readableEncoding, null);
+    out.destroy();
+});
 
 test("CommonLogsPipe: addInStream pipes data with host prefix", (t) => {
     const clp = new CommonLogsPipe(1000);

@@ -3,7 +3,6 @@
 const { getPackagesInWorkspace, findClosestPackageJSONLocation } = require("./lib/build-utils");
 const minimist = require("minimist");
 
-const { DataStream } = require("scramjet");
 const { getDeepDeps } = require("./lib/get-deep-deps");
 const { cwd, env } = require("process");
 const { getDepTypes } = require("./lib/opts");
@@ -145,57 +144,49 @@ function execCommand(path, command, verbose) {
         process.exit();
     }
 
-    await DataStream.from(packages)
-        .setOptions({ maxParallel: testProfile() === TEST_PROFILES.PHASE_FINAL ? 1 : +opts.threads || DEFAULT_MAX_PARALLEL })
-        .flatMap(async (path) => {
-            if (failFast && error) return Promise.reject(new Error("Fail fast..."));
+    const requestedParallel = +opts.threads || DEFAULT_MAX_PARALLEL;
+    const maxParallel = testProfile() === TEST_PROFILES.PHASE_FINAL ? 1 :
+        Number.isFinite(requestedParallel) ? Math.max(1, Math.floor(requestedParallel)) : DEFAULT_MAX_PARALLEL;
+    let nextPackage = 0;
 
-            const runconfig = {
-                stdioString: true,
-                path
-            };
+    async function worker() {
+        while (nextPackage < packages.length && !(failFast && error)) {
+            const path = packages[nextPackage++];
+            try {
+                const runconfig = { stdioString: true, path };
 
-            if (opts.exec) {
-                if (opts._.slice(1).length) console.error("Did you forget to quote the command? Got extra", opts._.slice(1));
+                if (opts.exec) {
+                    if (opts._.slice(1).length) console.error("Did you forget to quote the command? Got extra", opts._.slice(1));
 
-                const command = opts._[0];
+                    await execCommand(path, opts._[0], opts.verbose);
+                } else {
+                    if (opts.verbose) runconfig.stdio = "inherit";
 
-                const endPromise = execCommand(path, command, opts.verbose);
+                    const scriptEnv = coverage ? { [coverageEnv]: "1" } : undefined;
+                    for (const event of [`pre${scriptName}`, scriptName, `post${scriptName}`]) {
+                        const ts = Date.now();
+                        const out = await runScript({ ...runconfig, ...(event === scriptName ? { args, env: scriptEnv } : {}), event });
+                        if (out.event) console.timeLog(BUILD_NAME, `${out.path}: script ${out.event} executed in ${Date.now() - ts}ms.`);
+                    }
+                }
+            } catch (e) {
+                const { code, stdout, stderr, path, event, script } = e;
 
-                return [[Date.now(), await endPromise]];
+                if (!code) throw e;
+
+                console.timeLog(BUILD_NAME, `${path}: script ${event} failed with code=${code}!`);
+                console.error(`${path}: command was: "${script}"`);
+
+                if (!opts.verbose) {
+                    console.log(`---- stdout -----\n${stdout}\n---- stderr -----\n${stderr}\n---- exit: ${code} -----`);
+                }
+
+                error = true;
             }
-            if (opts.verbose) runconfig.stdio = "inherit";
+        }
+    }
 
-            const scriptEnv = coverage ? { [coverageEnv]: "1" } : undefined;
-
-            return [
-                [Date.now(), await runScript({ ...runconfig, event: `pre${scriptName}` })],
-                [Date.now(), await runScript({ ...runconfig, args, env: scriptEnv, event: scriptName })],
-                [Date.now(), await runScript({ ...runconfig, event: `post${scriptName}` })]
-            ];
-        })
-        .do(([ts, out]) => {
-            const { path, event } = out;
-
-            if (event) console.timeLog(BUILD_NAME, `${path}: script ${event} executed in ${Date.now() - ts}ms.`);
-        })
-        .catch((e) => {
-            if (!e.cause) return;
-
-            const { code, stdout, stderr, path, event, script } = e.cause;
-
-            if (!code) return;
-
-            console.timeLog(BUILD_NAME, `${path}: script ${event} failed with code=${code}!`);
-            console.error(`${path}: command was: "${script}"`);
-
-            if (!opts.verbose) {
-                console.log(`---- stdout -----\n${stdout}\n---- stderr -----\n${stderr}\n---- exit: ${code} -----`);
-            }
-
-            error = true;
-        })
-        .run();
+    await Promise.all(Array.from({ length: Math.min(maxParallel, packages.length) }, () => worker()));
 })()
     .then(() => {
         if (!opts.lax && error) {

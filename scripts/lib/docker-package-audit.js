@@ -31,7 +31,7 @@ function aliasTarget(spec) {
 /** Audit every lock entry, returning candidate packages reachable from the root.
  * Candidate filenames are basenames stored in the root's tarballs/ directory.
  */
-function auditDockerPackageLock(lock, candidates, workspaceNames) {
+function auditDockerPackageLock(lock, candidates, workspaceNames, publicOfca) {
     if (!lock || lock.lockfileVersion !== 3 || !lock.packages || !lock.packages[""] || !(candidates instanceof Map) || !(workspaceNames instanceof Set)) {
         throw new Error("Expected a v3 lockfile, candidate Map and workspace Set");
     }
@@ -71,8 +71,12 @@ function auditDockerPackageLock(lock, candidates, workspaceNames) {
         const alias = identities.get(location);
         const identity = entry.name || alias || name;
         if (alias && entry.name && alias !== entry.name) throw new Error(`Alias identity mismatch: ${location}`);
+        if ([name, identity, alias].includes("@scramjet/ofca") || (publicOfca && entry.resolved === publicOfca.resolved)) {
+            if (!publicOfca || name !== "@scramjet/ofca" || identity !== name || alias || entry.version !== publicOfca.version || entry.resolved !== publicOfca.resolved || entry.integrity !== publicOfca.integrity) throw new Error(`Public OFCA lock mismatch: ${location}`);
+            continue;
+        }
         if (!alias && (workspaceNames.has(name) || candidates.has(name)) && identity !== name) throw new Error(`Package identity mismatch: ${location}`);
-        const firstParty = [name, identity, alias].some((value) => workspaceNames.has(value) || candidates.has(value));
+        const firstParty = [name, identity, alias].some((value) => typeof value === "string" && (value.startsWith("@scramjet/") || workspaceNames.has(value) || candidates.has(value)));
         if (!firstParty) continue;
         const candidate = candidates.get(identity);
         if (!candidate) throw new Error(`First-party fallback: ${identity} at ${location}`);

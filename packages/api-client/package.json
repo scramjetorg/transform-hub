@@ -16,7 +16,7 @@
     "@scramjet/client-utils": "^2.4.1-devel",
     "@scramjet/runtime-types": "^2.4.1-devel",
     "@scramjet/symbols": "^2.4.1-devel",
-    "scramjet": "^4.37.0"
+    "scramjet": "^5.0.0"
   },
   "devDependencies": {
     "@ava/typescript": "^7.0.0",

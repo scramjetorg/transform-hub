@@ -8,6 +8,22 @@ const numberOfLogs = 1e4;
 const highWaterMark = lineLength * numberOfLogs / 1000;
 const commonLogsBufferLength = numberOfLogs / 1000;
 
+test("prefixes lines with split UTF-8 without changing the source encoding", async t => {
+    const pipe = new CommonLogsPipe(1000);
+    const source = new PassThrough();
+    const out = pipe.getOut();
+    let result = "";
+    out.on("data", chunk => { result += chunk.toString(); });
+    pipe.addInStream("instance", source);
+    const bytes = Buffer.from("café\nnext\n");
+    source.write(bytes.subarray(0, 4));
+    source.end(bytes.subarray(4));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    t.is(result, "instance: café\ninstance: next\n");
+    t.is(source.readableEncoding, null);
+    out.destroy();
+});
+
 test.serial("10k logs does not crash when commonLogsPipe is a raw PassThrough", t => {
     t.timeout(30_000);
     const commonLogsPipe = { outStream: new PassThrough({ highWaterMark }) };

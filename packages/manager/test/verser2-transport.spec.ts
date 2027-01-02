@@ -316,12 +316,19 @@ test("Verser2ManagerSthBrokerTransport isolates waiters with different timeouts"
     const broker = new FakeBroker();
     const transport = new Verser2ManagerSthBrokerTransport(broker);
     const domain = "sth.pending.scramjet.internal";
-    const longWait = transport.waitForRoute(domain, 100);
+    // Keep a finite timeout without depending on the test process being scheduled
+    // within 100ms of the short waiter expiring. Node's maximum timer delay is 2^31 - 1.
+    const longWait = transport.waitForRoute(domain, 2 ** 31 - 1);
+    const longWaitAssertion = t.notThrowsAsync(longWait);
 
-    await t.throwsAsync(() => transport.waitForRoute(domain, 1), { instanceOf: Verser2RouteUnavailableError });
-    broker.setRoutes([{ targetId: "sth:pending:guest", domain }]);
+    try {
+        await t.throwsAsync(() => transport.waitForRoute(domain, 1), { instanceOf: Verser2RouteUnavailableError });
+        broker.setRoutes([{ targetId: "sth:pending:guest", domain }]);
 
-    await t.notThrowsAsync(longWait);
+        await longWaitAssertion;
+    } finally {
+        await transport.close("test cleanup");
+    }
 });
 
 test("Verser2ManagerSthBrokerTransport rejects pending route waiters on close", async t => {

@@ -22,6 +22,7 @@ import { StringStream } from "scramjet";
 import { managerConfigService } from "@scramjet/config";
 
 import { ObjLogger } from "@scramjet/obj-logger";
+import { isEncodedMessage, utf8StringStream, whenStreamWrote } from "@scramjet/model";
 import { TypedEmitter, defer } from "@scramjet/utility";
 import { ManagerSthBrokerTransport } from "./verser2-transport";
 
@@ -131,7 +132,7 @@ export class STHController extends TypedEmitter<STHControllerEvents> implements 
     disconnected?: Date | undefined;
 
     async sendEvent(event: SpaceEventMessageData): Promise<void> {
-        await this.communicationStream?.whenWrote(JSON.stringify([CPMMessageCode.EVENT, event]) + "\n");
+        if (this.communicationStream) await whenStreamWrote(this.communicationStream, JSON.stringify([CPMMessageCode.EVENT, event]) + "\n");
     }
 
     async init() {
@@ -163,7 +164,7 @@ export class STHController extends TypedEmitter<STHControllerEvents> implements 
 
             this.auditStreamRequest = clientRequest;
 
-            this.auditStream = StringStream.from(incomingMessage)
+            this.auditStream = utf8StringStream(incomingMessage)
                 .lines()
                 .map((auditEntry) => auditEntry.replace(/}$/, `, "host": "${this.id}"}\n`))
                 .catch((err: Error) => {
@@ -235,8 +236,7 @@ export class STHController extends TypedEmitter<STHControllerEvents> implements 
 
         this.communicationStream.pipe(downstream);
 
-        this.logStream = StringStream
-            .from(logRequest.incomingMessage)
+        this.logStream = utf8StringStream(logRequest.incomingMessage)
             .JSONParse()
             .catch((e: any) => {
                 if (e.message !== "aborted")
@@ -253,7 +253,7 @@ export class STHController extends TypedEmitter<STHControllerEvents> implements 
 
         this.logger.debug("Sending id to sth", this.id);
 
-        await this.communicationStream?.whenWrote(JSON.stringify([CPMMessageCode.STH_ID, idMsg]) + "\n");
+        if (this.communicationStream) await whenStreamWrote(this.communicationStream, JSON.stringify([CPMMessageCode.STH_ID, idMsg]) + "\n");
 
         this.logger.debug("Id sent", this.id);
     }
@@ -284,7 +284,7 @@ export class STHController extends TypedEmitter<STHControllerEvents> implements 
 
         this._verserErrorAbort = false;
 
-        StringStream.from(this.communicationChannel!)
+        utf8StringStream(this.communicationChannel!)
             .catch((error: any) => {
                 if (!this._verserErrorAbort)
                     this.logger.error("Communication stream error", error.message);
@@ -293,7 +293,9 @@ export class STHController extends TypedEmitter<STHControllerEvents> implements 
             })
             .JSONParse()
             // .do(d => { this.logger.debug(`CC message [${this.messageCount}] code ${(d as EncodedCPMSTHMessage)[0]} received`); })
-            .map(async (message: EncodedCPMSTHMessage) => {
+            .filter(isEncodedMessage)
+            .map(async (message) => {
+                if (!isEncodedMessage(message)) throw new TypeError("Invalid STH message");
                 try {
                     return await this.hostMessageHandler(message);
                 } catch (error: any) {
@@ -429,7 +431,7 @@ export class STHController extends TypedEmitter<STHControllerEvents> implements 
     async askToReconnect() {
         this.logger.debug("Asking to reconnect");
 
-        await this.communicationStream?.whenWrote(JSON.stringify([CPMMessageCode.DO_RECONNECT]) + "\n");
+        if (this.communicationStream) await whenStreamWrote(this.communicationStream, JSON.stringify([CPMMessageCode.DO_RECONNECT]) + "\n");
     }
 
     async disconnect(reason: DisconnectReason): Promise<void> {
@@ -444,13 +446,13 @@ export class STHController extends TypedEmitter<STHControllerEvents> implements 
 
         switch (reason) {
             case "key_revoked":
-                await this.communicationStream?.whenWrote(JSON.stringify([CPMMessageCode.KEY_REVOKED]) + "\n");
+                if (this.communicationStream) await whenStreamWrote(this.communicationStream, JSON.stringify([CPMMessageCode.KEY_REVOKED]) + "\n");
                 break;
             case "limit_exceeded":
-                await this.communicationStream?.whenWrote(JSON.stringify([CPMMessageCode.LIMIT_EXCEEDED]) + "\n");
+                if (this.communicationStream) await whenStreamWrote(this.communicationStream, JSON.stringify([CPMMessageCode.LIMIT_EXCEEDED]) + "\n");
                 break;
             case "id_drop":
-                await this.communicationStream?.whenWrote(JSON.stringify([CPMMessageCode.ID_DROP]) + "\n");
+                if (this.communicationStream) await whenStreamWrote(this.communicationStream, JSON.stringify([CPMMessageCode.ID_DROP]) + "\n");
                 break;
             default:
                 break;

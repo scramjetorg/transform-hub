@@ -50,7 +50,8 @@ si sequence deploy sequence.tar.gz
 ```
 
 Requirements:
-- **Node.js >= 18** for the Hub/outer runner coordinator and Node sequences (Node remains installed in the Bun runner image for the coordinator)
+- **Node.js >= 22** for the Hub/outer runner coordinator (Node remains installed in the Bun runner image for the coordinator)
+- **Node.js >= 18** for Node sequences
 - **Bun >= 1.4.2** for Bun sequences; sequence code runs in Bun and does not start a Node child
 - **Python >= 3.9** for Python sequences
 - **Docker** for Docker adapter deployments

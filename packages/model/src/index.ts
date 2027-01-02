@@ -4,6 +4,7 @@ export * from "./errors";
 export * from "./get-message";
 export * from "./messages-utils";
 export * from "./stream-handler";
+export * from "./stream-kind";
 
 export { DelayedStream } from "./utils/delayed-stream";
 

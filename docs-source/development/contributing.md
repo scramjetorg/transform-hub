@@ -31,7 +31,7 @@ Scramjet Transform Hub is a TypeScript monorepo for supervising sequence deploym
 
 ### Prerequisites
 
-- Node.js 18+ (20+ recommended)
+- Node.js 22+
 - npm 11+ (CI pins 11.19.0)
 - Python 3.9+ (for Python sequence development)
 - Bun 1.4.2+ (minimum supported Bun sequence runtime)

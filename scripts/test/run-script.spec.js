@@ -77,6 +77,42 @@ test("run-script aggregates package failures by default and exits nonzero after 
 	t.is(readFileSync(log, "utf8"), "first\nsecond\nthird\n");
 });
 
+for (const jobs of [[], ["-j", "2"]]) {
+	test(`run-script overlaps package scripts ${jobs.length ? "with -j 2" : "by default"}`, (t) => {
+		const root = mkdtempSync(join(tmpdir(), "transform-hub-run-script-parallel-"));
+		t.teardown(() => rmSync(root, { force: true, recursive: true }));
+		writeFileSync(join(root, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
+		for (const name of ["first", "second"]) {
+			const dir = join(root, "packages", name);
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "package.json"), JSON.stringify({
+				name: `@fixture/${name}`,
+				version: "1.0.0",
+				scripts: { test: "node barrier.js" }
+			}));
+			writeFileSync(join(dir, "barrier.js"), `
+const fs = require('fs');
+const path = require('path');
+const root = process.env.FIXTURE_ROOT;
+fs.writeFileSync(path.join(root, '${name}.started'), '');
+const deadline = Date.now() + 5000;
+const timer = setInterval(() => {
+    if (fs.existsSync(path.join(root, '${name === "first" ? "second" : "first"}.started'))) {
+        clearInterval(timer);
+    } else if (Date.now() > deadline) {
+        clearInterval(timer);
+        process.exitCode = 1;
+    }
+}, 20);
+`);
+		}
+		const result = spawnSync(process.execPath, [runner, "--root", root, ...jobs, "test"], {
+			env: { ...process.env, SCRAMJET_TEST_PROFILE: "", FIXTURE_ROOT: root }, encoding: "utf8", timeout: 15000
+		});
+		t.is(result.status, 0, result.stderr || result.stdout);
+	});
+}
+
 test("run-script --fail-fast stops scheduling after the first package failure", (t) => {
 	const { log, root } = createWorkspace(t);
 	const result = runWorkspace(root, log, ["--fail-fast"]);
@@ -91,6 +127,34 @@ test("run-script accepts SCRAMJET_RUN_SCRIPT_FAIL_FAST=1", (t) => {
 
 	t.true(result.status !== 0);
 	t.is(readFileSync(log, "utf8"), "first\n");
+});
+
+test("phase-final overrides parallel jobs and lax preserves success after failures", (t) => {
+	const { log, root } = createWorkspace(t);
+	const result = spawnSync(process.execPath, [runner, "--root", root, "-j", "2", "--lax", "test"], {
+		env: { ...process.env, SCRAMJET_TEST_PROFILE: "phase-final", RUN_SCRIPT_FIXTURE_LOG: log },
+		encoding: "utf8"
+	});
+	t.is(result.status, 0, result.stderr || result.stdout);
+	t.is(readFileSync(log, "utf8"), "first\nsecond\nthird\n");
+});
+
+test("run-script executes pre, main and post lifecycle scripts in order", (t) => {
+	const root = mkdtempSync(join(tmpdir(), "transform-hub-run-script-lifecycle-"));
+	const log = join(root, "events.log");
+	const dir = join(root, "packages", "fixture");
+	t.teardown(() => rmSync(root, { force: true, recursive: true }));
+	writeFileSync(join(root, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "package.json"), JSON.stringify({
+		name: "fixture", version: "1.0.0",
+		scripts: Object.fromEntries(["pretest", "test", "posttest"].map(event => [event,
+			`node -e "require('fs').appendFileSync(process.env.RUN_SCRIPT_FIXTURE_LOG, '${event}\\n')"`
+		]))
+	}));
+	const result = runWorkspace(root, log);
+	t.is(result.status, 0, result.stderr || result.stdout);
+	t.is(readFileSync(log, "utf8"), "pretest\ntest\nposttest\n");
 });
 
 test("run-script forwards coverage through nested package scripts", (t) => {

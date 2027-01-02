@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "scramjet": "^4.37.0",
+    "scramjet": "^5.0.0",
     "typescript": "5.9.3"
   },
   "files": [

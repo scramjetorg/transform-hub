@@ -5,6 +5,7 @@ import { PassThrough, Readable } from "stream";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { mock } from "node:test";
 import { ApiCommandError } from "../src/lib/commands/api";
 import { CapabilityUnavailableError, getNativeCapabilities, setCapabilityDependencies } from "../src/lib/capabilities";
 import { getSelectedVerser2Profile, profileManager, sessionConfig, verser2ClientTlsEnvironment } from "../src/lib/config";
@@ -386,10 +387,20 @@ test.serial("platform Hub topics prefer session space over profile space while f
 });
 
 test.serial("stalled named JSON response times out after headers and cleans once", async t => {
-    let cleanup = 0; let close = 0; const source = new PassThrough();
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    t.teardown(() => mock.timers.reset());
+    let cleanup = 0; let close = 0;
+    let reading!: () => void;
+    const bodyRead = new Promise<void>(resolve => { reading = resolve; });
+    const source = new PassThrough();
+    const originalRead = source._read.bind(source);
+    source._read = size => { reading(); originalRead(size); };
     const transport: any = { waitForRoute: async () => {}, close: async () => { close++; }, request: async (request: any) => request.path === "/api/v2/ingress/identity" ? { status: 200, body: Readable.from([JSON.stringify({ level: "hub", serviceId: "hub", routeDomain: "route" })]), cleanup: async () => {} } : { status: 200, body: source, cleanup: async () => { cleanup++; } } };
     setCapabilityDependencies({ getProfile: () => ({ ...profile, timeoutMs: 1 }), createTransport: () => transport });
-    const error = await t.throwsAsync(() => getNativeCapabilities()!.json("GET", "/api/v2/version"), { instanceOf: ApiCommandError }) as ApiCommandError;
+    const pending = getNativeCapabilities()!.json("GET", "/api/v2/version");
+    await Promise.race([bodyRead, pending.then(() => { throw new Error("Expected a stalled response"); })]);
+    mock.timers.tick(1);
+    const error = await t.throwsAsync(() => pending, { instanceOf: ApiCommandError }) as ApiCommandError;
     t.is(error.code, "TIMEOUT"); t.true(source.destroyed); t.is(cleanup, 1); t.is(close, 1);
 });
 
