@@ -212,8 +212,7 @@ console.time(BUILD_NAME);
         if (opts.bundle) {
             console.timeLog(BUILD_NAME, "Done, bundling...");
 
-            await DataStream.from(prepacks)
-                .setOptions({ maxParallel: 1 })
+            await DataStream.from(prepacks, { maxParallel: 1 })
                 .do((/** @type {PrePack} */ pack) => pack.install("", opts.verbose))
                 .run();
         }

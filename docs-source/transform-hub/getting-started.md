@@ -10,7 +10,7 @@ For the canonical installed/package-projected workflow, follow [Set up and run a
 
 ## Prerequisites
 
-- **Node.js** 18 or later (Node.js 20 recommended)
+- **Node.js** 22 or later
 - **npm** 9 or later
 - A Unix-like environment (Linux, macOS, or WSL)
 

@@ -15,6 +15,7 @@ import {
     IObjectLogger,
     Instance,
     LogLevel,
+    LogEntry,
     SequenceInfo,
     StartInstanceReturnType,
     IStorageAdapter,
@@ -280,7 +281,7 @@ export class Host implements IHost, IComponent {
             ObjLogger.levels.find((l: LogLevel) => l.toLowerCase() === sthConfig.logLevel.toLowerCase()) || ObjLogger.levels[ObjLogger.levels.length - 1]
         );
 
-        const prettyLog = new DataStream().map(prettyPrint({ colors: this.config.logColors }));
+        const prettyLog = new DataStream<LogEntry>().map(prettyPrint({ colors: this.config.logColors }));
 
         this.logger.addOutput(prettyLog);
 
@@ -863,7 +864,7 @@ export class Host implements IHost, IComponent {
 
         this.logger.pipe(this.commonLogsPipe.getIn(), { stringified: true });
 
-        this.api.log.each(({ date, method, url, status }) => this.logger.debug("Request", { date: new Date(date).toISOString(), method, url, status })).resume();
+        (this.api.log as DataStream<{ date: string | number | Date; method: string; url: string; status: number }>).each(({ date, method, url, status }) => this.logger.debug("Request", { date: new Date(date).toISOString(), method, url, status })).resume();
 
         this.logger.info("Log Level", this.config.logLevel);
         this.logger.info("Host main called", { version });
@@ -1142,8 +1143,7 @@ export class Host implements IHost, IComponent {
 
         const startupEntries = startupConfig.map((sequenceConfig, index) => ({ sequenceConfig, index }));
 
-        await DataStream.from(startupEntries)
-            .setOptions({ maxParallel: PARALLEL_SEQUENCE_STARTUP })
+        await DataStream.from(startupEntries, { maxParallel: PARALLEL_SEQUENCE_STARTUP })
             .map(async ({ sequenceConfig, index }: { sequenceConfig: StartSequenceDTO; index: number }) => {
                 const sequence = await this.resolveStartupSequence(sequenceConfig);
 

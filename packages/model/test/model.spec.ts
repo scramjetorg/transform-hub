@@ -2,7 +2,9 @@ import { RunnerMessageCode } from "@scramjet/symbols";
 import { StopSequenceMessage } from "@scramjet/types";
 import testModel from "ava";
 
-import { CommunicationHandler, IDProvider, MessageUtilities } from "@scramjet/model";
+import { CommunicationHandler, IDProvider, MessageUtilities, isEncodedMessage, utf8StringStream, whenStreamWrote } from "@scramjet/model";
+import { DataStream } from "scramjet";
+import { Readable } from "stream";
 
 testModel("IDProvider generates UUIDs validated by the CommonJS UUID runtime", t => {
     const id = IDProvider.generate();
@@ -57,4 +59,35 @@ testModel("StreamHandler initializes manifest monitoring and control handler slo
 
     t.is(communication.addMonitoringHandler(RunnerMessageCode.MANIFEST_DECLARE, () => undefined), communication);
     t.is(communication.addControlHandler(RunnerMessageCode.MANIFEST_RESULT, () => undefined), communication);
+});
+
+testModel("UTF-8 control frames survive a split multibyte character", async t => {
+    const bytes = Buffer.from('[4001,{"message":"żółć"}]\n');
+    const split = bytes.indexOf(Buffer.from("ż")) + 1;
+    const decoded = await utf8StringStream(Readable.from([bytes.subarray(0, split), bytes.subarray(split)])).JSONParse().toArray();
+    t.deepEqual(decoded, [[4001, { message: "żółć" }]]);
+    t.true(isEncodedMessage(decoded[0]));
+    t.true(isEncodedMessage([4001]));
+    t.false(isEncodedMessage({}));
+});
+
+testModel("whenStreamWrote writes the original object to the source", async t => {
+    const source = new DataStream<[number, object]>();
+    const output = source.JSONStringify();
+    const result = output.toArray();
+    await whenStreamWrote(source, [4001, { value: "ok" }]);
+    source.end();
+    t.deepEqual(await result, ['[4001,{"value":"ok"}]\n']);
+});
+
+testModel("whenStreamWrote waits for stream backpressure to drain", async t => {
+    const source = new DataStream<number>({ highWaterMark: 1 });
+    let finished = false;
+    const pending = whenStreamWrote(source, 42).then(() => { finished = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    t.false(finished);
+    const values = source.toArray();
+    await pending;
+    source.end();
+    t.deepEqual(await values, [42]);
 });

@@ -6,6 +6,7 @@ import { RunnerError } from "@scramjet/model";
 import { RunnerMessageCode } from "@scramjet/symbols";
 
 import { runSequence, RunSequenceDeps } from "../src/run-sequence";
+import { loadScramjetEntries } from "../../model/src/scramjet-entries";
 
 type Frame = [number, Record<string, unknown>];
 
@@ -128,6 +129,49 @@ test("run-sequence parity: intermediate DataStream is reused; non-DataStream rea
     t.is(captured[0], reused);
     t.true(captured[1] instanceof DataStream);
     t.not(captured[1], reused);
+});
+
+test("run-sequence parity: intermediate BufferStream retains identity and raw bytes", async t => {
+    const host = makeHost();
+    const payload = Buffer.from([0, 0xff, 0xc3, 0x28]);
+    const intermediate = BufferStream.from([payload]);
+    const collected = collect(host.outputStream);
+    let seen: unknown;
+
+    await runSequence([() => intermediate, (input: unknown) => { seen = input; return input; }], makeDeps(host));
+
+    t.is(seen, intermediate);
+    t.deepEqual(await collected, payload);
+});
+
+test("run-sequence parity: ESM stream kinds retain identity and output semantics", async t => {
+    const [, esm] = await loadScramjetEntries();
+    if (!esm) throw new Error("Expected the ESM Scramjet entrypoint");
+    t.not(esm.BufferStream, BufferStream);
+    t.not(esm.DataStream, DataStream);
+    t.not(esm.StringStream, StringStream);
+    for (const kind of ["buffer", "string", "data", "ndjson"] as const) {
+        const host = makeHost();
+        const deps = makeDeps(host);
+        const raw: Buffer[] = [];
+        const serialized: unknown[] = [];
+        host.outputStream.on("data", chunk => raw.push(chunk));
+        deps.outputDataStream.on("data", chunk => serialized.push(chunk));
+        const payload = Buffer.from([0, 0xff, 0xc3, 0x28]);
+        const stream = kind === "buffer" ? esm.BufferStream.from([payload]) :
+            kind === "string" ? esm.StringStream.from(["raw text"]) :
+                kind === "ndjson" ? esm.StringStream.from(["json"]) : esm.DataStream.from([{ value: 42 }]);
+        if (kind === "ndjson") Object.assign(stream, { contentType: "application/x-ndjson" });
+        let seen: unknown;
+        await runSequence([() => stream, (input: unknown) => { seen = input; return input; }], deps);
+        t.is(seen, stream, kind);
+        if (kind === "buffer" || kind === "string") t.deepEqual(serialized, []);
+        else t.deepEqual(raw, []);
+        if (kind === "buffer") t.deepEqual(Buffer.concat(raw), payload);
+        if (kind === "string") t.is(Buffer.concat(raw).toString(), "raw text");
+        if (kind === "data") t.deepEqual(serialized, [{ value: 42 }]);
+        if (kind === "ndjson") t.deepEqual(serialized, ["json"]);
+    }
 });
 
 test("run-sequence parity: falsy intermediate throws SEQUENCE_ENDED_PREMATURE", async t => {

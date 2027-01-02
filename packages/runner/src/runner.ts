@@ -1,4 +1,4 @@
-import { RunnerError } from "@scramjet/model";
+import { getFrameworkStreamClassifier, RunnerError } from "@scramjet/model";
 import { ObjLogger } from "@scramjet/obj-logger";
 import { InstanceStatus, RunnerExitCode, RunnerMessageCode } from "@scramjet/symbols";
 import { AppConfig, HasTopicInformation, IComponent, IObjectLogger, MaybePromise, Streamable, SynchronousStreamable } from "@scramjet/runtime-types";
@@ -27,7 +27,7 @@ import { HostClient as HostApiClient } from "@scramjet/api-client";
 import { ClientUtils, ClientUtilsCustomAgent } from "@scramjet/client-utils";
 import { ApiClientTransport, createHubClient, createSpaceClient, HubClient, SpaceClient } from "@scramjet/rest-api2";
 
-import { BufferStream, DataStream, StringStream } from "scramjet";
+import { DataStream, StringStream } from "scramjet";
 
 import { EventEmitter } from "events";
 import { WriteStream, constants, createWriteStream, writeFileSync } from "fs";
@@ -408,7 +408,10 @@ export class Runner<X extends AppConfig> implements IComponent {
     defineControlStream() {
         StringStream.from(this.hostClient.controlStream)
             .JSONParse()
-            .each(async ([code, data]: EncodedControlMessage) => this.controlStreamHandler([code, data]))
+            .each(async (message: unknown) => {
+                if (!Array.isArray(message) || message.length !== 2) throw new Error("Invalid control message");
+                await this.controlStreamHandler([message[0], message[1]]);
+            })
             .on("error", (error) => {
                 this.logger.error("Error parsing control message", error);
             });
@@ -962,6 +965,13 @@ export class Runner<X extends AppConfig> implements IComponent {
     }
 
     async runSequence(sequence: any[], args: any[] = []): Promise<void> {
+        let classify: Awaited<ReturnType<typeof getFrameworkStreamClassifier>>;
+        try {
+            classify = await getFrameworkStreamClassifier();
+        } catch (error) {
+            this.status = InstanceStatus.ERRORED;
+            throw new RunnerError("SEQUENCE_RUNTIME_ERROR", error);
+        }
         /**
          * @analyze-how-to-pass-in-out-streams
          * Output stream will be returned from the Sequence:
@@ -1007,13 +1017,12 @@ export class Runner<X extends AppConfig> implements IComponent {
                     this.status = InstanceStatus.ERRORED;
 
                     throw new RunnerError("SEQUENCE_ENDED_PREMATURE");
-                } else if (typeof intermediate === "object" && intermediate instanceof DataStream) {
+                } else if (classify(intermediate) !== "other") {
                     this.logger.debug("Sequence function returned DataStream.", sequence.length - itemsLeftInSequence - 1);
 
-                    this.instanceOutput = intermediate;
+                    this.instanceOutput = intermediate as Readable & HasTopicInformation;
                 } else {
                     this.logger.debug("Sequence function returned readable", sequence.length - itemsLeftInSequence - 1);
-                    // TODO: what if this is not a DataStream, but BufferStream stream!!!!
                     this.instanceOutput = DataStream.from(intermediate as Readable);
                 }
             } else {
@@ -1058,7 +1067,7 @@ export class Runner<X extends AppConfig> implements IComponent {
 
                 this.shouldSerialize =
                     (this.instanceOutput.contentType && ["application/x-ndjson", "text/x-ndjson"].includes(this.instanceOutput.contentType)) ||
-                    (this.instanceOutput instanceof DataStream && !(this.instanceOutput instanceof StringStream || this.instanceOutput instanceof BufferStream));
+                    classify(this.instanceOutput) === "data";
 
                 if (!this.shouldSerialize && this.instanceOutput.readableEncoding) {
                     this.hostClient.outputStream.setDefaultEncoding(this.instanceOutput.readableEncoding);

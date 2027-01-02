@@ -275,6 +275,6 @@
     }
   },
   "dependencies": {
-    "scramjet": "^4.37.0"
+    "scramjet": "^5.0.0"
   }
 }

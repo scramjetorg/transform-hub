@@ -1,4 +1,4 @@
-import { CSIControllerError, HostError, InstanceAdapterError, MessageUtilities } from "@scramjet/model";
+import { CSIControllerError, HostError, InstanceAdapterError, MessageUtilities, whenStreamWrote } from "@scramjet/model";
 import { development } from "@scramjet/config";
 
 import {
@@ -550,7 +550,7 @@ export class CSIController extends TypedEmitter<CSIEvents> implements ICSI {
      * the monitoring pipeline stays healthy for future frames.
      */
     private async handleMonitoringMessage(message: any): Promise<any> {
-        await this.controlDataStream?.whenWrote(MessageUtilities.serializeMessage<RunnerMessageCode.MONITORING_REPLY>({ msgCode: RunnerMessageCode.MONITORING_REPLY }));
+        if (this.controlDataStream) await whenStreamWrote(this.controlDataStream, MessageUtilities.serializeMessage<RunnerMessageCode.MONITORING_REPLY>({ msgCode: RunnerMessageCode.MONITORING_REPLY }));
 
         let stats: any;
 
@@ -899,7 +899,7 @@ export class CSIController extends TypedEmitter<CSIEvents> implements ICSI {
                 //runtimeId:?
             };
 
-            await this.controlDataStream.whenWrote(MessageUtilities.serializeMessage<RunnerMessageCode.PONG>(pongMsg));
+            await whenStreamWrote(this.controlDataStream, MessageUtilities.serializeMessage<RunnerMessageCode.PONG>(pongMsg));
         } else {
             throw new CSIControllerError("UNINITIALIZED_STREAM", "control");
         }

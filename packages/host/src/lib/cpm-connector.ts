@@ -7,7 +7,7 @@ import { EncodedControlMessage, Instance, IObjectLogger, STHTopicEventData } fro
 import { STHRestAPI } from "@scramjet/api-types";
 import { CPMConnectorOptions, LoadCheckStatMessage, NetworkInfo, STHIDMessageData, AddSTHTopicEventData, SpaceEventMessageData } from "./types/from-types";
 
-import { StringStream } from "scramjet";
+import { DataStream } from "scramjet";
 import { LoadCheck } from "@scramjet/load-check";
 import { createVerserBroker, createVerserNodeGuest, VerserBroker, VerserNodeGuest } from "@signicode/verser2-guest-node";
 import { BackoffTimer, createExponentialBackoff, ExponentialBackoff, TypedEmitter } from "@scramjet/utility";
@@ -15,7 +15,7 @@ import { ObjLogger } from "@scramjet/obj-logger";
 import { ReasonPhrases } from "http-status-codes";
 import { DuplexStream } from "@scramjet/api-server";
 import { networkInterfaces } from "os";
-import { HostError } from "@scramjet/model";
+import { HostError, isEncodedMessage, utf8StringStream, whenStreamWrote } from "@scramjet/model";
 import { Verser2ClientTlsConfig } from "@scramjet/api-types";
 import { getManagerGuestMinWaitingStreams } from "./cpm-connector-leases";
 
@@ -111,9 +111,9 @@ export class CPMConnector extends TypedEmitter<Events> {
     /**
      * Stream used to write data to Manager.
      *
-     * @type {StringStream}
+     * @type {DataStream}
      */
-    communicationStream?: StringStream;
+    communicationStream?: DataStream<EncodedControlMessage>;
 
     /**
      * Logger.
@@ -313,7 +313,7 @@ export class CPMConnector extends TypedEmitter<Events> {
         this.logger.info(`Hub ${this.config.id} connected to ${this.cpmId}`);
         this.watchCommunicationResponse(duplex.output, generation);
 
-        StringStream.from(duplex.input as Readable)
+        utf8StringStream(duplex.input as Readable)
             .on("error", (e: Error) => {
                 if (this.isAbandoned) return;
                 this.logger.error("Communication stream error", e.message);
@@ -322,7 +322,10 @@ export class CPMConnector extends TypedEmitter<Events> {
                 });
             })
             .JSONParse()
-            .map(async (message: EncodedControlMessage) => {
+            .filter(isEncodedMessage)
+            .map(async (value) => {
+                if (!isEncodedMessage(value)) throw new TypeError("Invalid control message");
+                const message: EncodedControlMessage = value;
                 this.logger.trace("Received message", message);
                 const messageCode = message[0] as unknown as CPMMessageCode;
 
@@ -365,8 +368,8 @@ export class CPMConnector extends TypedEmitter<Events> {
                 void this.handleConnectionClose(1006, generation);
             });
 
-        this.communicationStream = new StringStream().JSONStringify();
-        this.communicationStream.pipe(duplex.output);
+        this.communicationStream = new DataStream<EncodedControlMessage>();
+        this.communicationStream.JSONStringify().pipe(duplex.output);
 
         await this.setLoadCheckMessageSender();
 
@@ -374,7 +377,7 @@ export class CPMConnector extends TypedEmitter<Events> {
             this.logger.warn("Communication stream paused");
         });
 
-        await this.communicationStream.whenWrote([CPMMessageCode.NETWORK_INFO, await this.getNetworkInfo()]);
+        await whenStreamWrote(this.communicationStream, [CPMMessageCode.NETWORK_INFO, await this.getNetworkInfo()]);
 
         this.emit("communicationReady");
 
@@ -688,13 +691,13 @@ export class CPMConnector extends TypedEmitter<Events> {
     }
 
     async sendEvent(event: SpaceEventMessageData): Promise<void> {
-        await this.communicationStream?.whenWrote([CPMMessageCode.EVENT, event]);
+        if (this.communicationStream) await whenStreamWrote(this.communicationStream, [CPMMessageCode.EVENT, event]);
         this.logger.debug("Sent event", event);
     }
 
     async sendLoad() {
         try {
-            await this.communicationStream?.whenWrote([CPMMessageCode.LOAD, await this.getLoad()]);
+            if (this.communicationStream) await whenStreamWrote(this.communicationStream, [CPMMessageCode.LOAD, await this.getLoad()]);
         } catch {
             this.logger.error("Error sending loadcheck");
         }
@@ -737,7 +740,7 @@ export class CPMConnector extends TypedEmitter<Events> {
     async sendSequencesInfo(sequences: STHRestAPI.GetSequencesResponse): Promise<void> {
         this.logger.trace("Sending sequences information, total sequences", sequences.length);
 
-        await this.communicationStream!.whenWrote([CPMMessageCode.SEQUENCES, { sequences }]);
+        await whenStreamWrote(this.communicationStream!, [CPMMessageCode.SEQUENCES, { sequences }]);
 
         this.logger.trace("Sequences information sent");
     }
@@ -750,7 +753,7 @@ export class CPMConnector extends TypedEmitter<Events> {
     async sendInstancesInfo(instances: Instance[]): Promise<void> {
         this.logger.trace("Sending instances information");
 
-        await this.communicationStream?.whenWrote([CPMMessageCode.INSTANCES, { instances }]);
+        if (this.communicationStream) await whenStreamWrote(this.communicationStream, [CPMMessageCode.INSTANCES, { instances }]);
 
         this.logger.trace("Instances information sent");
     }
@@ -764,7 +767,7 @@ export class CPMConnector extends TypedEmitter<Events> {
     async sendSequenceInfo(sequenceId: string, seqStatus: SequenceMessageCode, config: STHRestAPI.GetSequenceResponse): Promise<void> {
         this.logger.trace("Send sequence status update", sequenceId, seqStatus);
 
-        await this.communicationStream?.whenWrote([CPMMessageCode.SEQUENCE, { id: sequenceId, status: seqStatus, config }]);
+        if (this.communicationStream) await whenStreamWrote(this.communicationStream, [CPMMessageCode.SEQUENCE, { id: sequenceId, status: seqStatus, config }]);
 
         this.logger.trace("Sequence status update sent", sequenceId, seqStatus);
     }
@@ -778,7 +781,7 @@ export class CPMConnector extends TypedEmitter<Events> {
     async sendInstanceInfo(instance: Instance): Promise<void> {
         this.logger.trace("Send instance status update", instance.status);
 
-        await this.communicationStream?.whenWrote([CPMMessageCode.INSTANCE, { instance }]);
+        if (this.communicationStream) await whenStreamWrote(this.communicationStream, [CPMMessageCode.INSTANCE, { instance }]);
     }
 
     /**
@@ -788,7 +791,7 @@ export class CPMConnector extends TypedEmitter<Events> {
      * @param data Topic information.
      */
     async sendTopicInfo(data: STHTopicEventData) {
-        await this.communicationStream?.whenWrote([CPMMessageCode.TOPIC, { ...data }]);
+        if (this.communicationStream) await whenStreamWrote(this.communicationStream, [CPMMessageCode.TOPIC, { ...data }]);
     }
 
     async sendTopicsInfo(topics: Omit<STHTopicEventData, "status">[]) {

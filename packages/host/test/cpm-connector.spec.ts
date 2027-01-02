@@ -1,10 +1,11 @@
 import test from "ava";
 import { EventEmitter } from "events";
+import { PassThrough } from "stream";
 
 import { getManagerGuestMinWaitingStreams } from "../src/lib/cpm-connector-leases";
 import { CPMConnector, getManagerGuestLeaseOptions } from "../src/lib/cpm-connector";
 import { Host } from "../src/lib/host";
-import { SequenceMessageCode } from "@scramjet/symbols";
+import { CPMMessageCode, SequenceMessageCode } from "@scramjet/symbols";
 
 test("getManagerGuestMinWaitingStreams leaves room for Manager control streams and API requests", t => {
     t.is(getManagerGuestMinWaitingStreams(1), 128);
@@ -65,6 +66,40 @@ async function eventually(assertion: () => boolean, timeout = 200) {
         await new Promise(resolve => setTimeout(resolve, 2));
     }
 }
+
+test("CPM sends JSON line bytes and decodes split UTF-8 control frames", async t => {
+    const { connector } = makeReconnectConnector(0);
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const duplex = Object.assign(new EventEmitter(), { input, output });
+    const chunks: Buffer[] = [];
+    const events: unknown[] = [];
+    output.on("data", chunk => chunks.push(Buffer.from(chunk)));
+    Object.assign(connector, {
+        config: { id: "hub" },
+        logger: { trace: () => {}, info: () => {}, debug: () => {}, warn: () => {}, error: () => {} },
+        getNetworkInfo: async () => [],
+        setLoadCheckMessageSender: async () => {},
+        receiveEvent: async (event: unknown) => events.push(event)
+    });
+    const request = connector.handleCommunicationRequest(duplex as any, {});
+    await eventually(() => chunks.length > 0);
+    await connector.sendEvent({ eventName: "zażółć" } as any);
+    await eventually(() => Buffer.concat(chunks).toString().includes("zażółć"));
+    const frames = Buffer.concat(chunks).toString("utf8").trim().split("\n").map(line => JSON.parse(line));
+    t.deepEqual(frames, [[CPMMessageCode.NETWORK_INFO, []], [CPMMessageCode.EVENT, { eventName: "zażółć" }]]);
+    const incoming = Buffer.from(JSON.stringify([CPMMessageCode.EVENT, { eventName: "żółć" }]) + "\n");
+    const split = incoming.indexOf(Buffer.from("ż")) + 1;
+    input.write(incoming.subarray(0, split));
+    input.write(incoming.subarray(split));
+    await eventually(() => events.length === 1);
+    t.deepEqual(events, [{ eventName: "żółć" }]);
+    connector.isAbandoned = true;
+    duplex.emit("end");
+    await request;
+    input.end();
+    output.end();
+});
 
 test("Hub started before Manager keeps one supervisor until Manager becomes available", async t => {
     const { connector, getAttempts } = makeReconnectConnector(3);

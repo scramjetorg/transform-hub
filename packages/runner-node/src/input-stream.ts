@@ -45,12 +45,10 @@ const HEADERS_ENDING_SEQ = "\r\n\r\n";
  * @returns object with header key/values (header names are lower case)
  */
 export function readInputStreamHeaders(stream: Readable): Promise<Record<string, string>> {
-    let buffer = "";
+    let buffer = Buffer.alloc(0);
 
     return loopStream<Record<string, string>>(stream, (chunk) => {
-        const str = chunk.toString("utf-8");
-
-        buffer += str;
+        buffer = Buffer.concat([buffer, chunk]);
 
         const headEndSeqIndex = buffer.indexOf(HEADERS_ENDING_SEQ);
 
@@ -58,19 +56,19 @@ export function readInputStreamHeaders(stream: Readable): Promise<Record<string,
             return { action: "continue" };
         }
 
-        const rawHeaders = buffer.slice(0, headEndSeqIndex);
-        const bodyBeginning = buffer.slice(headEndSeqIndex + HEADERS_ENDING_SEQ.length);
+        const rawHeaders = buffer.subarray(0, headEndSeqIndex).toString("utf8");
+        const bodyBeginning = buffer.subarray(headEndSeqIndex + HEADERS_ENDING_SEQ.length);
         const headersMap: Record<string, string> = rawHeaders
             .split("\r\n")
             .map(headerStr => headerStr.split(": "))
             .reduce((obj, [key, val]) => ({ ...obj, [key.toLowerCase()]: val }), {});
 
         logger.debug("Headers", { action: "end", data: headersMap });
-        return { action: "end", data: headersMap, unconsumedData: Buffer.from(bodyBeginning, "utf8") };
+        return { action: "end", data: headersMap, unconsumedData: bodyBeginning };
     });
 }
 
-export function mapToInputDataStream(stream: Readable, contentType: string): DataStream {
+export function mapToInputDataStream(stream: Readable, contentType: string): DataStream | ReturnType<typeof BufferStream.from> {
     logger.debug("Content-Type", contentType);
 
     if (contentType === undefined) {
@@ -80,10 +78,10 @@ export function mapToInputDataStream(stream: Readable, contentType: string): Dat
     if (contentType.endsWith("x-ndjson")) {
         // @TODO: Read charset from headers
         return StringStream
-            .from(stream, { encoding: "utf-8" })
+            .from(stream.setEncoding("utf8"))
             .JSONParse(true);
     } else if (contentType === "text/plain") {
-        return StringStream.from(stream, { encoding: "utf-8" });
+        return StringStream.from(stream.setEncoding("utf8"));
     } else if (contentType === "application/octet-stream") {
         return BufferStream.from(stream);
     }

@@ -11,10 +11,14 @@
   },
   "author": "Scramjet <open-source@scramjet.org>",
   "license": "MIT",
+  "assets": [
+    { "src": "src/scramjet-entries.js", "dest": "scramjet-entries.js" },
+    { "src": "src/scramjet-entries.d.ts", "dest": "scramjet-entries.d.ts" }
+  ],
   "dependencies": {
     "@scramjet/obj-logger": "^2.4.1-devel",
     "@scramjet/symbols": "^2.4.1-devel",
-    "scramjet": "^4.37.0",
+    "scramjet": "^5.0.0",
     "uuid": "^14.0.3"
   },
   "devDependencies": {

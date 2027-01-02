@@ -1,6 +1,6 @@
 import { ReReadable } from "rereadable-stream";
 
-import { Readable, Writable } from "stream";
+import { PassThrough, Readable, Writable } from "stream";
 import { StringStream } from "scramjet";
 
 export class CommonLogsPipe {
@@ -13,10 +13,10 @@ export class CommonLogsPipe {
     }
 
     public addInStream(instanceId: string, stream: Readable): void {
-        StringStream.from(stream)
+        const decoded = new PassThrough().setEncoding("utf8");
+        StringStream.from(stream.pipe(decoded))
             .lines()
-            .prepend(`${instanceId}: `)
-            .append("\n")
+            .map(line => `${instanceId}: ${line}\n`)
             .pipe(this.pipe, { end: false });
     }
 

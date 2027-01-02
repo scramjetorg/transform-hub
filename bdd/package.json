@@ -19,7 +19,7 @@
     "find-package-json": "^1.2.0",
     "freeport": "^1.0.5",
     "n-readlines": "^3.4.1",
-    "scramjet": "^4.37.0"
+    "scramjet": "^5.0.0"
   },
   "devDependencies": {
     "@cucumber/cucumber": "^13.0.0",

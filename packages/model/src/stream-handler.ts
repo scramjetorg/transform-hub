@@ -23,6 +23,21 @@ import {
 import { DataStream, StringStream } from "scramjet";
 import { PassThrough, Readable, Writable } from "stream";
 
+/** Use Core's backpressure-aware write, which is present at runtime but absent from its declarations. */
+export function whenStreamWrote<T>(stream: DataStream<T>, chunk: T): Promise<void> {
+    return (stream as DataStream<T> & { whenWrote(value: T): Promise<void> }).whenWrote(chunk);
+}
+
+/** Decode text across transport chunk boundaries before Framework sees it. */
+export function utf8StringStream(stream: Readable): StringStream {
+    return StringStream.from(stream.setEncoding("utf8"));
+}
+
+/** Control frames may omit the payload, for example a reconnect request. */
+export function isEncodedMessage(value: unknown): value is [number, any] {
+    return Array.isArray(value) && value.length > 0 && typeof value[0] === "number";
+}
+
 export type ConfiguredMessageHandler<T extends RunnerMessageCode | CPMMessageCode> = {
     handler: MutatingMonitoringMessageHandler<T extends MonitoringMessageCode ? T : never>
     blocking: boolean
@@ -80,8 +95,8 @@ export class CommunicationHandler implements ICommunicationHandler {
     downstreams?: DownstreamStreamsConfig;
 
     private loggerPassThrough: PassThoughStream<string>;
-    private controlPassThrough: DataStream;
-    private monitoringPassThrough: DataStream;
+    private controlPassThrough: DataStream<EncodedControlMessage>;
+    private monitoringPassThrough: DataStream<EncodedMonitoringMessage>;
 
     private _piped?: boolean;
 
@@ -193,12 +208,15 @@ export class CommunicationHandler implements ICommunicationHandler {
 
         this.downstreams[CC.LOG].pipe(this.loggerPassThrough).pipe(this.upstreams[CC.LOG]);
 
-        const monitoringOutput = StringStream.from(this.downstreams[CC.MONITORING] as Readable)
+        const monitoringOutput = utf8StringStream(this.downstreams[CC.MONITORING] as Readable)
             .JSONParse()
             .catch((error: any) => {
                 this.logger.error("Can't parse message in monitoring stream", error.chunk);
             })
-            .map(async (message: EncodedMonitoringMessage) => {
+            .filter(isEncodedMessage)
+            .map(async (value) => {
+                if (!isEncodedMessage(value)) throw new TypeError("Invalid monitoring message");
+                const message: EncodedMonitoringMessage = value;
                 const monHash = this.monitoringHandlerHash as Record<number, ConfiguredMessageHandler<any>[]>;
                 const monCode = message[0] as unknown as number;
                 // TODO: WARN if (!monHash[monCode])
@@ -226,12 +244,15 @@ export class CommunicationHandler implements ICommunicationHandler {
 
         monitoringOutput.pipe(this.upstreams[CC.MONITORING]);
 
-        StringStream.from(this.upstreams[CC.CONTROL] as Readable)
+        utf8StringStream(this.upstreams[CC.CONTROL] as Readable)
             .JSONParse()
             .catch((error: any) => {
                 this.logger.error("Can't parse message in control stream", error.chunk);
             })
-            .map(async (message: EncodedControlMessage) => {
+            .filter(isEncodedMessage)
+            .map(async (value) => {
+                if (!isEncodedMessage(value)) throw new TypeError("Invalid control message");
+                const message: EncodedControlMessage = value;
                 const ctrlHash = this.controlHandlerHash as Record<number, ConfiguredMessageHandler<any>[]>;
                 const ctrlCode = message[0] as unknown as number;
                 // TODO: WARN if (!ctrlHash[ctrlCode])
@@ -332,12 +353,12 @@ export class CommunicationHandler implements ICommunicationHandler {
     async sendMonitoringMessage<T extends MonitoringMessageCode>(code: T, msg: MessageDataType<T>): Promise<void> {
         const encoded: EncodedMonitoringMessage = [code, msg];
 
-        await this.monitoringPassThrough.whenWrote(encoded);
+        await whenStreamWrote(this.monitoringPassThrough, encoded);
     }
 
     async sendControlMessage<T extends ControlMessageCode>(code: T, msg: MessageDataType<T>): Promise<void> {
         const encoded: EncodedControlMessage = [code, msg];
 
-        await this.controlPassThrough.whenWrote(encoded);
+        await whenStreamWrote(this.controlPassThrough, encoded);
     }
 }

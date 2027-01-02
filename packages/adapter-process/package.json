@@ -20,7 +20,7 @@
     "@scramjet/obj-logger": "^2.4.1-devel",
     "@scramjet/runner": "^2.4.1-devel",
     "@scramjet/utility": "^2.4.1-devel",
-    "scramjet": "^4.37.0",
+    "scramjet": "^5.0.0",
     "tar": "^8.2.3",
     "tsx": "^4.23.15"
   },

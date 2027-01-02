@@ -26,7 +26,7 @@ export class MultiManagerAuditor {
         this.managerAuditors.push(managerAuditor);
         this.auditMultiStream.add(
             managerAuditor.auditStream.toStringStream().JSONParse().each((e) => {
-                e.mId = managerAuditor.managerId;
+                (e as Record<string, unknown>).mId = managerAuditor.managerId;
             }).JSONStringify().catch((err: any) => {
                 this.logger.error("Can't process audit entry", err);
             })

@@ -1,7 +1,7 @@
 import { Readable, Writable } from "stream";
-import { BufferStream, DataStream, StringStream } from "scramjet";
+import { DataStream } from "scramjet";
 
-import { RunnerError } from "@scramjet/model";
+import { getFrameworkStreamClassifier, RunnerError } from "@scramjet/model";
 import { RunnerMessageCode } from "@scramjet/symbols";
 import { IObjectLogger, SynchronousStreamable } from "@scramjet/runtime-types";
 import { PangMessageData } from "@scramjet/runtime-types";
@@ -77,6 +77,14 @@ export async function runSequence(
     const logger = deps.logger;
     const setStatus = deps.onStatusChange ?? (() => { /* noop */ });
 
+    let classify: Awaited<ReturnType<typeof getFrameworkStreamClassifier>>;
+    try {
+        classify = await getFrameworkStreamClassifier();
+    } catch (error) {
+        setStatus("ERRORED");
+        throw new RunnerError("SEQUENCE_RUNTIME_ERROR", error);
+    }
+
     let instanceOutput: SynchronousStreamable<any> | Readable | undefined = inputDataStream;
     let intermediate: SynchronousStreamable<any> | void = inputDataStream;
     let itemsLeftInSequence = sequence.length;
@@ -106,7 +114,7 @@ export async function runSequence(
                 logger?.error("Sequence ended premature");
                 setStatus("ERRORED");
                 throw new RunnerError("SEQUENCE_ENDED_PREMATURE");
-            } else if (typeof intermediate === "object" && intermediate instanceof DataStream) {
+            } else if (classify(intermediate) !== "other") {
                 logger?.debug("Sequence function returned DataStream.", idx);
                 instanceOutput = intermediate;
             } else {
@@ -157,8 +165,7 @@ export async function runSequence(
             const shouldSerialize =
                 (output.contentType !== undefined &&
                     ["application/x-ndjson", "text/x-ndjson"].includes(output.contentType)) ||
-                (output instanceof DataStream &&
-                    !(output instanceof StringStream || output instanceof BufferStream));
+                classify(output) === "data";
 
             if (!shouldSerialize && output.readableEncoding) {
                 hostClient.outputStream.setDefaultEncoding(output.readableEncoding);

@@ -2,6 +2,7 @@ import { prettyPrint } from "@scramjet/obj-logger";
 import { StringStream } from "scramjet";
 import { cmd, type CommandDescriptor } from "@scramjet/config";
 import { displayStream } from "../output";
+import { PassThrough } from "stream";
 
 /**
  * Builds the `util` command descriptor tree.
@@ -21,9 +22,10 @@ export const utilCommand: CommandDescriptor = cmd("util", (b) => {
 
                         const parser = prettyPrint({ colors: color });
 
-                        const out = StringStream.from(process.stdin)
+                        const decoded = new PassThrough().setEncoding("utf8");
+                        const out = StringStream.from(process.stdin.pipe(decoded))
                             .lines()
-                            .parse(x => {
+                            .map(x => {
                                 try {
                                     return JSON.parse(x);
                                 } catch {

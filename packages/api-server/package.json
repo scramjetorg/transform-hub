@@ -22,7 +22,7 @@
     "@scramjet/symbols": "^2.4.1-devel",
     "@scramjet/utility": "^2.4.1-devel",
     "http-status-codes": "^2.2.0",
-    "scramjet": "^4.37.0"
+    "scramjet": "^5.0.0"
   },
   "devDependencies": {
     "@ava/typescript": "^7.0.0",

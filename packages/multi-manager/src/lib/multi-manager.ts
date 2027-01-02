@@ -6,7 +6,7 @@ import { IDProvider } from "@scramjet/model";
 import { MonitoringServer } from "@scramjet/monitoring-server";
 import { ObjLogger, prettyPrint } from "@scramjet/obj-logger";
 import { RestAPI2 } from "@scramjet/rest-api2";
-import { LogLevel } from "@scramjet/runtime-types";
+import { LogEntry, LogLevel } from "@scramjet/runtime-types";
 import { FreePortsFinder, merge, promiseTimeout, readJsonFile } from "@scramjet/utility";
 import { createVerserHost, VerserHost, VerserLocalBrokerHandle, VerserLocalGuestHandle } from "@signicode/verser2-host";
 import findPackage from "find-package-json";
@@ -230,7 +230,7 @@ export class MultiManager {
     }
 
     private async startOwnedResources() {
-        const prettyLog = new DataStream().map(prettyPrint({ colors: this.config.getEntry("logColors") }));
+        const prettyLog = new DataStream<LogEntry>().map(prettyPrint({ colors: this.config.getEntry("logColors") }));
 
         this.logger.addOutput(prettyLog);
 

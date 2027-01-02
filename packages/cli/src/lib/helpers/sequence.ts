@@ -39,10 +39,10 @@ const getIgnoreFunction = async (file: PathLike) => {
         return () => true;
     }
 
-    const rules: ReturnType<MMFilter>[] = await StringStream.from(createReadStream(file))
+    const rules: ReturnType<MMFilter>[] = await StringStream.from(createReadStream(file, { encoding: "utf8" }))
         .lines()
         .filter((line: string) => line.substr(0, line.indexOf("#")).trim() === "")
-        .parse((line: string) => mmfilter(line))
+        .map((line: string) => mmfilter(line))
         .catch(() => undefined)
         .toArray();
     const fakeArr: string[] = [];
