@@ -23,7 +23,7 @@
     "@scramjet/symbols": "^2.4.1-devel",
     "@scramjet/utility": "^2.4.1-devel",
     "js-yaml": "^5.4.3",
-    "tar": "^8.0.2",
+    "tar": "^8.2.3",
     "ts.data.json": "^2.2.0"
   },
   "devDependencies": {
