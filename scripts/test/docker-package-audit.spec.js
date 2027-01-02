@@ -63,3 +63,24 @@ test("rejects unsafe candidate filenames and invalid lock versions", (t) => {
     t.throws(() => auditDockerPackageLock(fixture(), bad, workspaces), { message: /Invalid candidate filename/ });
     t.throws(() => auditDockerPackageLock({ ...fixture(), lockfileVersion: 2 }, candidates, workspaces), { message: /v3 lockfile/ });
 });
+
+test("accepts only the exact approved public OFCA lock entry", (t) => {
+    const approved = { version: "0.2.0", resolved: "https://registry.npmjs.org/@scramjet/ofca/-/ofca-0.2.0.tgz", integrity: "sha512-approved" };
+    const lock = fixture();
+    lock.packages["node_modules/@scramjet/app"].dependencies["@scramjet/ofca"] = "^0.2.0";
+    lock.packages["node_modules/@scramjet/ofca"] = { ...approved };
+    t.is(auditDockerPackageLock(lock, candidates, workspaces, approved).length, 3);
+    for (const [field, value] of [["version", "0.2.1"], ["resolved", "https://example.test/ofca.tgz"], ["integrity", "sha512-wrong"], ["name", "spoof"]]) {
+        const bad = structuredClone(lock); bad.packages["node_modules/@scramjet/ofca"][field] = value;
+        t.throws(() => auditDockerPackageLock(bad, candidates, workspaces, approved), { message: /OFCA lock mismatch/ });
+    }
+    const alias = structuredClone(lock);
+    delete alias.packages["node_modules/@scramjet/ofca"];
+    delete alias.packages["node_modules/@scramjet/app"].dependencies["@scramjet/ofca"];
+    alias.packages["node_modules/@scramjet/app"].dependencies.spoof = "npm:@scramjet/ofca@^0.2";
+    alias.packages["node_modules/spoof"] = { ...approved, name: "@scramjet/ofca" };
+    t.throws(() => auditDockerPackageLock(alias, candidates, workspaces, approved), { message: /OFCA lock mismatch/ });
+    t.throws(() => auditDockerPackageLock(lock, candidates, workspaces), { message: /OFCA lock mismatch/ });
+    const unknown = fixture(); unknown.packages["node_modules/@scramjet/unknown"] = { version: "1.0.0" };
+    t.throws(() => auditDockerPackageLock(unknown, candidates, workspaces, approved), { message: /First-party fallback/ });
+});

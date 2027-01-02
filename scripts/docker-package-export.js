@@ -11,6 +11,7 @@ const { auditDockerPackageLock } = require("./lib/docker-package-audit.js");
 const REPO = path.resolve(__dirname, "..");
 const APPS = { si: "@scramjet/cli", "multi-manager": "@scramjet/multi-manager", sth: "@scramjet/sth" };
 const VARIANTS = new Set(["debian", "debian-slim", "alpine"]);
+const PUBLIC_OFCA = "@scramjet/ofca";
 const json = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const writeJson = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 const digest = (data, algorithm = "sha256", encoding = "hex") => crypto.createHash(algorithm).update(data).digest(encoding);
@@ -26,6 +27,14 @@ function npmTool() {
 function workspaceNames() {
     const root = json(path.join(REPO, "package.json"));
     return new Set(root.workspaces.packages.map((dir) => json(path.join(REPO, dir, "package.json")).name));
+}
+
+function publicOfcaFromLock(lock, candidates, names) {
+    const entry = lock && lock.lockfileVersion === 3 && lock.packages && lock.packages[`node_modules/${PUBLIC_OFCA}`];
+    if (names.has(PUBLIC_OFCA) || candidates.has(PUBLIC_OFCA) || !entry || entry.link || entry.dev || entry.devOptional || (entry.name && entry.name !== PUBLIC_OFCA) || typeof entry.version !== "string" || semver.valid(entry.version) !== entry.version || entry.resolved !== `https://registry.npmjs.org/@scramjet/ofca/-/ofca-${entry.version}.tgz` || typeof entry.integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry.integrity) || Buffer.from(entry.integrity.slice(7), "base64").toString("base64") !== entry.integrity.slice(7)) {
+        throw new Error("Invalid production root lock entry for public OFCA");
+    }
+    return { version: entry.version, resolved: entry.resolved, integrity: entry.integrity };
 }
 
 function indexCandidates(bundleDir, manifest) {
@@ -131,19 +140,20 @@ function derivePayload(root, variant, records) {
     return { version: 1, exclusions };
 }
 
-function exportApp({ root, app, packageName, candidates, names, tool, variant, bundleOuterChecksum, sha256sumsDigest }) {
+function exportApp({ root, app, packageName, candidates, names, tool, variant, bundleOuterChecksum, sha256sumsDigest, publicOfca }) {
     if (!candidates.has(packageName)) throw new Error(`Missing app candidate: ${packageName}`);
     fs.mkdirSync(root);
     const tarballs = path.join(root, "tarballs"); fs.mkdirSync(tarballs);
     for (const candidate of candidates.values()) fs.copyFileSync(candidate.source, path.join(tarballs, candidate.filename));
     const direct = `file:tarballs/${candidates.get(packageName).filename}`;
     const overrides = Object.fromEntries([...candidates].filter(([name]) => name !== packageName).map(([name, value]) => [name, `file:tarballs/${value.filename}`]));
+    if (publicOfca) overrides[PUBLIC_OFCA] = publicOfca.resolved;
     writeJson(path.join(root, "package.json"), { name: `docker-export-${app}`, private: true, version: "0.0.0", dependencies: { [packageName]: direct }, overrides });
     try {
     runNpm(tool, root, ["install", "--package-lock-only", "--omit=dev", "--ignore-scripts", "--strict-peer-deps"]);
     const lockFile = path.join(root, "package-lock.json");
     const lock = json(lockFile);
-    const records = auditDockerPackageLock(lock, candidates, names);
+    const records = auditDockerPackageLock(lock, candidates, names, publicOfca);
     if (!records.some((record) => record.name === packageName)) throw new Error(`App missing from lock: ${packageName}`);
     for (const record of records) inspectRanges(candidates.get(record.name).manifest, candidates, names);
     const used = new Set(records.map((record) => record.filename));
@@ -167,10 +177,11 @@ async function exportBundle({ bundleDir, outputRoot, variant = "debian" }) {
     let manifest;
     try { process.env.TMPDIR = output; manifest = await verifyDownloadedBundle(source); } finally { if (previous === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = previous; }
     const candidates = indexCandidates(source, manifest); const names = workspaceNames(); const tool = npmTool();
+    const publicOfca = publicOfcaFromLock(json(path.join(REPO, "package-lock.json")), candidates, names);
     const bundleOuterChecksum = manifest.outerChecksum;
     const sha256sumsDigest = `sha256:${digest(fs.readFileSync(path.join(source, "SHA256SUMS")))}`;
     const results = [];
-    for (const [app, packageName] of Object.entries(APPS)) results.push(exportApp({ root: path.join(output, app), app, packageName, candidates, names, tool, variant, bundleOuterChecksum, sha256sumsDigest }));
+    for (const [app, packageName] of Object.entries(APPS)) results.push(exportApp({ root: path.join(output, app), app, packageName, candidates, names, tool, variant, bundleOuterChecksum, sha256sumsDigest, publicOfca }));
     return results;
 }
 
@@ -188,4 +199,4 @@ if (require.main === module) {
     Promise.resolve().then(() => exportBundle(parseArgs(process.argv.slice(2)))).then((result) => process.stdout.write(`${JSON.stringify(result)}\n`)).catch((error) => { process.stderr.write(`${error.stack || error}\n`); process.exitCode = 1; });
 }
 
-module.exports = { APPS, parseArgs, npmTool, indexCandidates, inspectRanges, inspectInstallation, derivePayload, exportApp, exportBundle };
+module.exports = { APPS, parseArgs, npmTool, indexCandidates, inspectRanges, inspectInstallation, derivePayload, publicOfcaFromLock, exportApp, exportBundle };

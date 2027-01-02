@@ -117,3 +117,35 @@ test("validates CLI arguments and defaults", (t) => {
     t.throws(() => exporter.parseArgs(["--variant"]), { message: /Invalid argument/ });
     t.throws(() => exporter.parseArgs(["--unknown", "x"]), { message: /Invalid argument/ });
 });
+
+test("derives public OFCA only from a valid production root lock entry", (t) => {
+    const lock = JSON.parse(fs.readFileSync(path.join(__dirname, "../../package-lock.json")));
+    const names = new Set(); const candidates = new Map();
+    const approved = exporter.publicOfcaFromLock(lock, candidates, names);
+    t.is(approved.resolved, `https://registry.npmjs.org/@scramjet/ofca/-/ofca-${approved.version}.tgz`);
+    for (const [field, value] of [["resolved", "http://registry.npmjs.org/@scramjet/ofca/-/ofca-0.2.0.tgz"], ["version", "latest"], ["integrity", "sha512-bad"], ["dev", true], ["link", true], ["name", "spoof"]]) {
+        const bad = structuredClone(lock); bad.packages["node_modules/@scramjet/ofca"][field] = value;
+        t.throws(() => exporter.publicOfcaFromLock(bad, candidates, names), { message: /Invalid production root lock/ });
+    }
+    t.throws(() => exporter.publicOfcaFromLock(lock, new Map([["@scramjet/ofca", {}]]), names), { message: /Invalid production root lock/ });
+    t.throws(() => exporter.publicOfcaFromLock(lock, candidates, new Set(["@scramjet/ofca"])), { message: /Invalid production root lock/ });
+});
+
+test("real npm exports public OFCA via the exact lock-derived override with scoped registry denied", (t) => {
+    const { root, candidates, names } = fixture(t);
+    const cli = candidates.get("@scramjet/cli");
+    cli.manifest.dependencies["@scramjet/ofca"] = "^0.2.0";
+    const dir = path.join(root, "build-cli/package");
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(cli.manifest));
+    execFileSync("tar", ["-czf", cli.source, "-C", path.join(root, "build-cli"), "package"]);
+    cli.integrity = `sha512-${crypto.createHash("sha512").update(fs.readFileSync(cli.source)).digest("base64")}`;
+    const approved = exporter.publicOfcaFromLock(JSON.parse(fs.readFileSync(path.join(__dirname, "../../package-lock.json"))), candidates, names);
+    const output = path.join(root, "public-ofca");
+    exporter.exportApp({ root: output, app: "si", packageName: "@scramjet/cli", candidates, names, tool: exporter.npmTool(), variant: "debian", publicOfca: approved });
+    const lock = JSON.parse(fs.readFileSync(path.join(output, "package-lock.json")));
+    t.like(lock.packages["node_modules/@scramjet/ofca"], approved);
+    t.is(JSON.parse(fs.readFileSync(path.join(output, "node_modules/@scramjet/ofca/package.json"))).name, "@scramjet/ofca");
+    const rejected = path.join(root, "wrong-integrity");
+    t.throws(() => exporter.exportApp({ root: rejected, app: "si", packageName: "@scramjet/cli", candidates, names, tool: exporter.npmTool(), variant: "debian", publicOfca: { ...approved, integrity: "sha512-wrong" } }), { message: /Public OFCA lock mismatch/ });
+    t.false(fs.existsSync(path.join(rejected, "node_modules")), "lock audit rejects before npm ci");
+});
